@@ -11,6 +11,7 @@ import {
     aplicarIdentidadesAEquipos,
     aplicarIdentidadesAPistas,
     aplicarIdentidadesADivisiones,
+    aplicarIdentidadesASanciones,
     ampliarConInscripciones,
 } from '../../../utils/pilotIdentityApply';
 import {
@@ -86,12 +87,13 @@ function NuevaEdicion() {
                 const campF = aplicarIdentidadesACampeonato(champ, mapa);
                 const teamsF = aplicarIdentidadesAEquipos(teams, mapa);
                 const tracksF = aplicarIdentidadesAPistas(tracks, mapa);
+                const penaltiesF = aplicarIdentidadesASanciones(penalties, mapa);
                 const divsF = aplicarIdentidadesADivisiones(divs, mapa)
                     .slice().sort((a, b) => (a.order || 0) - (b.order || 0));
 
                 const porDivision = divsF.map(division => ({
                     division,
-                    standings: calculateAdvancedStandings(campF, teamsF, tracksF, penalties, { divisionDrivers: division.drivers || [] }).driverStandings,
+                    standings: calculateAdvancedStandings(campF, teamsF, tracksF, penaltiesF, { divisionDrivers: division.drivers || [] }).driverStandings,
                 }));
                 const cfg = champ.divisionsConfig || {};
                 const plan = planificarMovimientos(porDivision, {

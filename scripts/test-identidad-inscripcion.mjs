@@ -13,6 +13,7 @@ import {
     aplicarIdentidadesACampeonato,
     aplicarIdentidadesAPistas,
     aplicarIdentidadesADivisiones,
+    aplicarIdentidadesASanciones,
 } from '../src/app/utils/pilotIdentityApply.js';
 import { calculateAdvancedStandings } from '../src/app/utils/standingsCalculator.js';
 
@@ -50,5 +51,20 @@ assert.equal(ampliarConInscripciones(base, [{ gt7Id: 'A', psnId: 'B' }]), base);
 // Inscripción cuyos nombres llevan a identidades distintas: no se toca
 const dos = applyPilotIdentities({}, [{ canonical: 'X', aliases: ['a'] }, { canonical: 'Y', aliases: ['b'] }]);
 assert.equal(ampliarConInscripciones(dos, [{ gt7Id: 'a', psnId: 'b', name: 'c' }]), dos);
+
+// Sanción guardada con un alias: resta los puntos al piloto fusionado
+{
+    const mapa = applyPilotIdentities({}, [{ canonical: 'AAM_Chak', aliases: ['AAM CHAK', 'Aam chak'] }]);
+    const champ = { id: 'c2', registrations: [{ gt7Id: 'Aam Chak', psnId: '', status: 'approved' }] };
+    const pistas = [{ id: 't1', round: 1, points: { 'Aam Chak': 12 } }];
+    const sancion = { id: 'p1', driverName: 'Aam Chak', type: 'points', points: 2, status: 'applied' };
+    const total = (sanciones) => calculateAdvancedStandings(
+        aplicarIdentidadesACampeonato(champ, mapa), [], aplicarIdentidadesAPistas(pistas, mapa), sanciones,
+        { divisionDrivers: ['AAM_Chak'] }
+    ).driverStandings.map(s => `${s.name}:${s.totalPoints}`).join();
+    assert.equal(total([sancion]), 'AAM_Chak:12', 'el caso de partida debe reproducir el fallo');
+    assert.equal(total(aplicarIdentidadesASanciones([sancion], mapa)), 'AAM_Chak:10');
+    assert.equal(sancion.driverName, 'Aam Chak', 'no se modifica el original');
+}
 
 console.log('✅ identidad + inscripción: todo OK');

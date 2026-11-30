@@ -219,3 +219,17 @@ export function aplicarIdentidadesADivisiones(divisions = [], mapa = {}) {
         drivers: [...new Set((div.drivers || []).map(n => canon(n, mapa)))],
     }));
 }
+
+/**
+ * Sanciones con el piloto en su nombre canónico. La sanción guarda el nombre
+ * que se eligió al reportar («Aam Chak») y la clasificación ya está
+ * consolidada («AAM_Chak»): sin esto la sanción no encontraba a su piloto y
+ * no le restaba los puntos (Desafío del Asfalto, nov. 2026).
+ */
+export function aplicarIdentidadesASanciones(penalties = [], mapa = {}) {
+    if (Object.keys(mapa).length === 0) return penalties;
+    return (penalties || []).map(p => {
+        const nombre = p?.driverName && canon(p.driverName, mapa);
+        return !nombre || nombre === p.driverName ? p : { ...p, driverName: nombre };
+    });
+}

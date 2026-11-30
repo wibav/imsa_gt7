@@ -33,6 +33,7 @@ import {
     aplicarIdentidadesAEquipos,
     aplicarIdentidadesAPistas,
     aplicarIdentidadesADivisiones,
+    aplicarIdentidadesASanciones,
     ampliarConInscripciones,
 } from './pilotIdentityApply.js';
 import { applyDeclarations, flattenRegistrations, getInvalidatedEntries } from './carUsageCalculator.js';
@@ -161,6 +162,7 @@ export function clasificacionesPorDivision({ championship, teams = [], tracks = 
     const equipos = aplicarIdentidadesAEquipos(teams, mapaFusiones);
     const pistas = aplicarIdentidadesAPistas(tracks, mapaFusiones);
     const divisiones = aplicarIdentidadesADivisiones(divisions, mapaFusiones);
+    const sanciones = aplicarIdentidadesASanciones(penalties, mapaFusiones);
 
     const flatRegs = applyDeclarations(flattenRegistrations(championship?.registrations || []), declarations);
     const invalidatedEntries = championship?.carUsageTracking?.enabled
@@ -170,7 +172,7 @@ export function clasificacionesPorDivision({ championship, teams = [], tracks = 
     const porDivision = {};
     divisiones.forEach(div => {
         porDivision[div.id] = calculateAdvancedStandings(
-            campeonato, equipos, pistas, penalties,
+            campeonato, equipos, pistas, sanciones,
             { divisionDrivers: div.drivers || [], invalidatedEntries }
         ).driverStandings;
     });

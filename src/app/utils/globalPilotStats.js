@@ -7,6 +7,7 @@ import {
     aplicarIdentidadesACampeonato,
     aplicarIdentidadesAEquipos,
     aplicarIdentidadesAPistas,
+    aplicarIdentidadesASanciones,
     ampliarConInscripciones,
 } from "./pilotIdentityApply";
 
@@ -63,7 +64,7 @@ export async function cargarEstadisticasPilotos({ allOrgs = false } = {}) {
     const mapaFusiones = applyPilotIdentities({}, identities);
     const pilotMap = {};
 
-    allDetails.forEach(({ championship: champRaw, teams: teamsRaw, tracks: tracksRaw, penalties }) => {
+    allDetails.forEach(({ championship: champRaw, teams: teamsRaw, tracks: tracksRaw, penalties: penaltiesRaw }) => {
         // Los datos se consolidan ANTES de calcular. Si no, un piloto
         // que cambió de nombre a mitad de temporada sigue teniendo dos
         // entradas en la clasificación —con los puntos partidos— y su
@@ -72,6 +73,7 @@ export async function cargarEstadisticasPilotos({ allOrgs = false } = {}) {
         const championship = aplicarIdentidadesACampeonato(champRaw, mapaCampeonato);
         const teams = aplicarIdentidadesAEquipos(teamsRaw, mapaCampeonato);
         const tracks = aplicarIdentidadesAPistas(tracksRaw, mapaCampeonato);
+        const penalties = aplicarIdentidadesASanciones(penaltiesRaw, mapaCampeonato);
         const { driverStandings } = calculateAdvancedStandings(championship, teams, tracks, penalties);
 
         driverStandings.forEach(driver => {

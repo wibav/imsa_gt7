@@ -39,6 +39,7 @@ import {
     aplicarIdentidadesAEquipos,
     aplicarIdentidadesAPistas,
     aplicarIdentidadesADivisiones,
+    aplicarIdentidadesASanciones,
     ampliarConInscripciones,
 } from "../utils/pilotIdentityApply";
 import { configRotacion, proximaRotacion, PLAZO_RECLAMACIONES_HORAS } from "../utils/divisionRotation";
@@ -334,6 +335,7 @@ export default function ChampionshipDetailPage() {
     const teamsFusionados = aplicarIdentidadesAEquipos(teams, mapaFusiones);
     const tracksFusionados = aplicarIdentidadesAPistas(tracks, mapaFusiones);
     const divisionsFusionadas = aplicarIdentidadesADivisiones(divisions, mapaFusiones);
+    const penaltiesFusionadas = aplicarIdentidadesASanciones(penalties, mapaFusiones);
 
     // ── Entradas invalidadas por uso de autos ──
     // Las declaraciones viven en su propia subcolección, así que se vuelcan
@@ -353,7 +355,7 @@ export default function ChampionshipDetailPage() {
         ? { divisionDrivers: activeDivision.drivers || [], invalidatedEntries }
         : { invalidatedEntries };
     const { driverStandings: advancedDriverStandings, teamStandings: advancedTeamStandings, raceColumns } =
-        calculateAdvancedStandings(championshipFusionado, teamsFusionados, tracksFusionados, penalties, divisionOptions);
+        calculateAdvancedStandings(championshipFusionado, teamsFusionados, tracksFusionados, penaltiesFusionadas, divisionOptions);
     const driverStats = getDriverStats(advancedDriverStandings);
 
     // Zonas de ascenso/descenso. La división más alta (order menor) no tiene
@@ -382,7 +384,7 @@ export default function ChampionshipDetailPage() {
             .map(div => {
                 const opts = { divisionDrivers: div.drivers || [], invalidatedEntries };
                 const { driverStandings, teamStandings, raceColumns: rc } =
-                    calculateAdvancedStandings(championshipFusionado, teamsFusionados, tracksFusionados, penalties, opts);
+                    calculateAdvancedStandings(championshipFusionado, teamsFusionados, tracksFusionados, penaltiesFusionadas, opts);
                 return {
                     division: div,
                     driverStandings,
