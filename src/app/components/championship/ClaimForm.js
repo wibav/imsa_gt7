@@ -356,6 +356,7 @@ export default function ClaimForm({ championshipId, championship, teams = [], tr
                                 contexto={{ reporterName: form.reporterName, accusedNames: form.accusedNames, lap: form.lap, minute: form.minute, description: form.description }}
                                 bloqueo={!form.trackId || !form.reporterName.trim() || form.accusedNames.length === 0 ? 'faltaReclamacion' : null}
                                 onSubido={url => setForm(prev => prev.evidence.includes(url) ? prev : ({ ...prev, evidence: [...prev.evidence, url] }))}
+                                evidencias={form.evidence}
                                 onOcupado={setSubiendoVideo}
                             />
                             <div className="flex gap-2">

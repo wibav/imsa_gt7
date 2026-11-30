@@ -1749,6 +1749,7 @@ function ResolveClaimModal({ claim, championshipId, org, allDrivers, tracks, pre
     const [nuevaEvidencia, setNuevaEvidencia] = useState('');
     const [guardandoEvidencia, setGuardandoEvidencia] = useState(false);
     const [errorEvidencia, setErrorEvidencia] = useState('');
+    const [subiendoVideo, setSubiendoVideo] = useState(false);
     // La subida a YouTube termina después de renderizar: lee la lista vigente
     const evidenciasRef = useRef(evidencias);
     evidenciasRef.current = evidencias;
@@ -1760,13 +1761,16 @@ function ResolveClaimModal({ claim, championshipId, org, allDrivers, tracks, pre
         setErrorEvidencia('');
         try {
             await FirebaseService.updateClaim(championshipId, claim.id, { evidence: lista });
+            evidenciasRef.current = lista; // el siguiente clip de la tanda parte de esta lista
             setEvidencias(lista);
             setNuevaEvidencia('');
             // Refresca la lista: sin esto, al reabrir la reclamación la
             // evidencia recién añadida no aparecía hasta recargar la página.
             onEvidenceSaved?.();
+            return true;
         } catch (e) {
             setErrorEvidencia('No se pudo guardar: ' + (e.message || e));
+            return false;
         } finally {
             setGuardandoEvidencia(false);
         }
@@ -1987,9 +1991,11 @@ function ResolveClaimModal({ claim, championshipId, org, allDrivers, tracks, pre
                                 tipo="reclamacion"
                                 championshipId={championshipId}
                                 claimId={claim.id}
+                                evidencias={evidencias}
+                                onOcupado={setSubiendoVideo}
                                 onSubido={url => {
                                     const actual = evidenciasRef.current;
-                                    if (!actual.includes(url)) guardarEvidencias([...actual, url]);
+                                    return actual.includes(url) || guardarEvidencias([...actual, url]);
                                 }}
                             />
                         </div>
@@ -2235,10 +2241,10 @@ function ResolveClaimModal({ claim, championshipId, org, allDrivers, tracks, pre
                     </button>
                     <button
                         onClick={handleSubmit}
-                        disabled={saving || !resolution || (applyPenalty && !customMode && !selectedPreset) || (applyPenalty && customMode && !customForm.name)}
+                        disabled={saving || subiendoVideo || !resolution || (applyPenalty && !customMode && !selectedPreset) || (applyPenalty && customMode && !customForm.name)}
                         className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold transition-all disabled:opacity-50"
                     >
-                        {saving ? '⏳...' : applyPenalty ? '⚠️ Resolver + Sancionar' : '✅ Resolver'}
+                        {subiendoVideo ? '⏳ Subiendo clip…' : saving ? '⏳...' : applyPenalty ? '⚠️ Resolver + Sancionar' : '✅ Resolver'}
                     </button>
                 </div>
             </div>

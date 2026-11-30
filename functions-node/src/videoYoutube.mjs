@@ -17,6 +17,9 @@
  * cupo diario por IP y otro total (videoUploadsCupos/{día}). Un comisario o
  * administrador de la organización del campeonato (token en Authorization)
  * no gasta cupo por IP: al poner al día reclamaciones viejas sube muchos.
+ *
+ * Si Google o YouTube rechazan la autorización de la cuenta, responde
+ * 'autorizacion' y avisa por Telegram una vez al día.
  */
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
@@ -29,6 +32,8 @@ import {
 } from '../../src/app/utils/videoEvidencia.js';
 
 const YOUTUBE_OAUTH = defineSecret('YOUTUBE_OAUTH');
+const TELEGRAM_BOT_TOKEN = defineSecret('TELEGRAM_BOT_TOKEN');
+const TELEGRAM_CHAT_ID = '49018768'; // el mismo destino que functions/main.py; lo secreto es el token
 
 const ORIGENES = [
     'https://imsa.trenkit.com',
@@ -44,8 +49,11 @@ class ErrorVideo extends Error {
 
 // Token de acceso en caché mientras la instancia siga viva (dura 1 h)
 let tokenCache = { valor: null, caduca: 0 };
-async function tokenDeAcceso() {
+// Tras un rechazo, no se insiste a Google durante un minuto
+let rechazadoHasta = 0;
+async function tokenDeAcceso(db) {
     if (tokenCache.valor && Date.now() < tokenCache.caduca - 60_000) return tokenCache.valor;
+    if (Date.now() < rechazadoHasta) throw new ErrorVideo('autorizacion', 'Autorización de YouTube rechazada hace un momento', 503);
     const s = JSON.parse(YOUTUBE_OAUTH.value());
     const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
@@ -55,6 +63,13 @@ async function tokenDeAcceso() {
         }),
     });
     const datos = await res.json();
+    // Estos no se arreglan solos: hay que volver a autorizar la cuenta
+    if (['invalid_grant', 'invalid_client', 'unauthorized_client', 'deleted_client'].includes(datos.error)) {
+        rechazadoHasta = Date.now() + 60_000;
+        logger.error('Google no renovó la autorización de YouTube', { error: datos.error, detalle: datos.error_description || '' });
+        await avisarAutorizacion(db, datos.error);
+        throw new ErrorVideo('autorizacion', 'Autorización de YouTube rechazada', 503);
+    }
     if (!datos.access_token) throw new Error(`Google no renovó la autorización de YouTube: ${datos.error || res.status}`);
     tokenCache = { valor: datos.access_token, caduca: Date.now() + (datos.expires_in || 3600) * 1000 };
     return tokenCache.valor;
@@ -62,6 +77,48 @@ async function tokenDeAcceso() {
 
 const diaUTC = () => new Date().toISOString().slice(0, 10);
 const hashIp = (ip) => createHash('sha256').update(`videos:${ip || 'sin-ip'}`).digest('hex').slice(0, 32);
+
+const CAMPO_AVISO = 'avisoAutorizacion';
+/** Aviso por Telegram, uno al día: los fallos se repiten con cada piloto que lo intenta. */
+async function avisarAutorizacion(db, motivo) {
+    const ref = db.collection('videoUploadsCupos').doc(diaUTC());
+    try {
+        const toca = await db.runTransaction(async (tx) => {
+            if ((await tx.get(ref)).data()?.[CAMPO_AVISO]) return false;
+            tx.set(ref, { [CAMPO_AVISO]: FieldValue.serverTimestamp() }, { merge: true });
+            return true;
+        });
+        if (!toca) return;
+        const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN.value()}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: TELEGRAM_CHAT_ID,
+                parse_mode: 'HTML',
+                disable_web_page_preview: true,
+                text: [
+                    '🔴 <b>Los pilotos no pueden subir clips a YouTube</b>',
+                    `YouTube rechaza la cuenta de reclamaciones (<code>${String(motivo).replace(/[<>&]/g, '')}</code>).`,
+                    'Revisa la cuenta en YouTube Studio y renueva la autorización:',
+                    '<code>node scripts/youtube/autorizar-youtube.mjs RUTA_DEL_CLIENTE.json</code>',
+                    'y después:',
+                    '<code>firebase deploy --only functions:node:subir_video_youtube</code>',
+                    'Mientras tanto pueden pegar el enlace de su vídeo.',
+                ].join('\n'),
+            }),
+            signal: AbortSignal.timeout(10_000),
+        });
+        if (!res.ok) {
+            // Sin entregar: se libera para que lo intente el próximo fallo
+            await ref.set({ [CAMPO_AVISO]: FieldValue.delete() }, { merge: true });
+            logger.error('Telegram no aceptó el aviso de autorización', { estado: res.status });
+        }
+    } catch (e) {
+        // El mensaje puede llevar la URL con el token: solo se anota el tipo
+        logger.error('No se pudo avisar por Telegram', { tipo: e?.name || 'Error' });
+        await ref.set({ [CAMPO_AVISO]: FieldValue.delete() }, { merge: true }).catch(() => {});
+    }
+}
 
 /** ¿El token es de un comisario o administrador de esta organización? */
 async function esPersonal(idToken, orgId) {
@@ -119,6 +176,8 @@ async function iniciar(db, body, origen, ip, idToken) {
 
     const ipHash = hashIp(ip);
     const personal = await esPersonal(idToken, champ.orgId);
+    // Antes del cupo: si la autorización falla, el intento no le cuesta una subida al piloto
+    const token = await tokenDeAcceso(db);
     await reservarCupo(db, ipHash, personal);
 
     const datosVideo = {
@@ -130,7 +189,7 @@ async function iniciar(db, body, origen, ip, idToken) {
     const res = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
         method: 'POST',
         headers: {
-            Authorization: `Bearer ${await tokenDeAcceso()}`,
+            Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
             'X-Upload-Content-Type': mime,
             'X-Upload-Content-Length': String(tamano),
@@ -150,6 +209,12 @@ async function iniciar(db, body, origen, ip, idToken) {
         const detalle = (await res.text()).slice(0, 500);
         const cupoYoutube = /quota|uploadLimitExceeded|rateLimitExceeded/i.test(detalle);
         logger.error('YouTube rechazó abrir la subida', { estado: res.status, detalle });
+        // Cuenta cerrada, suspendida o sin permiso para subir
+        if (!cupoYoutube && (res.status === 401 || res.status === 403)) {
+            if (res.status === 401) tokenCache = { valor: null, caduca: 0 };
+            await avisarAutorizacion(db, `YouTube ${res.status}`);
+            throw new ErrorVideo('autorizacion', 'YouTube no autoriza la subida', 503);
+        }
         throw new ErrorVideo(cupoYoutube ? 'limite' : 'youtube', 'YouTube no aceptó la subida', cupoYoutube ? 429 : 502);
     }
     const uploadUrl = res.headers.get('location');
@@ -176,7 +241,7 @@ async function confirmar(db, body) {
 }
 
 export const subir_video_youtube = onRequest(
-    { region: 'us-central1', secrets: [YOUTUBE_OAUTH], cors: ORIGENES, timeoutSeconds: 60, memory: '256MiB', maxInstances: 5 },
+    { region: 'us-central1', secrets: [YOUTUBE_OAUTH, TELEGRAM_BOT_TOKEN], cors: ORIGENES, timeoutSeconds: 60, memory: '256MiB', maxInstances: 5 },
     async (req, res) => {
         const origen = req.get('origin') || '';
         if (req.method !== 'POST') { res.status(405).json({ ok: false, error: 'metodo' }); return; }

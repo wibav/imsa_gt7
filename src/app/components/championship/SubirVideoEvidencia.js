@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useI18n, traducir } from '../../i18n';
 import { auth } from '../../api/firebase/firebaseConfig';
 import {
-    VIDEO_MAX_BYTES, VIDEO_MAX_MB, VIDEO_MAX_SEGUNDOS, VIDEOS_POR_FORMULARIO, ERRORES_VIDEO,
+    VIDEO_MAX_BYTES, VIDEO_MAX_MB, VIDEO_MAX_SEGUNDOS, VIDEOS_POR_FORMULARIO, claveErrorVideo, huecosLibres,
 } from '../../utils/videoEvidencia';
 
 const FUNCION = 'https://us-central1-imsa-bd5b6.cloudfunctions.net/subir_video_youtube';
@@ -11,11 +11,12 @@ const FUNCION = 'https://us-central1-imsa-bd5b6.cloudfunctions.net/subir_video_y
 async function llamarFuncion(cuerpo) {
     // Con sesión de comisario o admin, la función no aplica el cupo por conexión
     const token = auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null;
+    const falloDeRed = () => { throw Object.assign(new Error('red'), { codigo: 'red' }); };
     const res = await fetch(FUNCION, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(cuerpo),
-    });
+    }).catch(falloDeRed);
     const datos = await res.json().catch(() => ({}));
     if (!res.ok || !datos.ok) throw Object.assign(new Error(datos.error || `HTTP ${res.status}`), { codigo: datos.error });
     return datos;
@@ -49,15 +50,17 @@ function enviarAYoutube(uploadUrl, file, onProgreso) {
                 else reject(new Error(datos.error?.message || `YouTube ${xhr.status}`));
             } catch { reject(new Error(`YouTube ${xhr.status}`)); }
         };
-        xhr.onerror = () => reject(new Error('red'));
+        xhr.onerror = () => reject(Object.assign(new Error('red'), { codigo: 'red' }));
         xhr.send(file);
     });
 }
 
 /**
- * Botón «Subir clip a YouTube» de los formularios de reclamación, descargo y
- * alegación. El clip va directo del navegador a YouTube como «Oculto» y su
- * enlace se añade a las pruebas con onSubido(url). Ver utils/videoEvidencia.
+ * Botón «Subir clips a YouTube» de los formularios de reclamación, descargo y
+ * alegación. Se pueden elegir varios: van uno tras otro, directos del
+ * navegador a YouTube como «Oculto», y cada enlace se añade a las pruebas con
+ * onSubido(url) (si devuelve false, no se pudo guardar). Con `evidencias` (la
+ * lista del formulario), quitar un clip devuelve su hueco. Ver utils/videoEvidencia.
  *
  * Con `admin` (panel de comisarios): textos en español y sin el máximo de
  * clips por formulario ni el de duración; el de tamaño se mantiene.
@@ -71,54 +74,84 @@ function enviarAYoutube(uploadUrl, file, onProgreso) {
  * @param {'reclamacion'|'descargo'|'alegacion'} tipo
  * @param {{ reporterName?, accusedNames?, lap?, minute?, description?, autor?, texto? }} contexto
  */
-export default function SubirVideoEvidencia({ tipo, championshipId, trackId, claimId, contexto, bloqueo, onSubido, onOcupado, admin = false }) {
+export default function SubirVideoEvidencia({ tipo, championshipId, trackId, claimId, contexto, bloqueo, evidencias, onSubido, onOcupado, admin = false }) {
     const { t } = useI18n();
     const v = (clave, vars) => (admin
         ? traducir('es', `formularios.video.${clave}`, vars)
         : t(`formularios.video.${clave}`, vars));
     const [estado, setEstado] = useState('libre'); // libre | preparando | subiendo
     const [progreso, setProgreso] = useState(0);
-    const [error, setError] = useState('');
-    const [subidos, setSubidos] = useState(0);
-    const [aviso, setAviso] = useState('');
+    const [turno, setTurno] = useState({ i: 1, n: 1 });
+    const [errores, setErrores] = useState([]); // [{ nombre, texto }]
+    const [subidos, setSubidos] = useState([]); // enlaces subidos desde aquí
+    const [avisos, setAvisos] = useState(0);
     const archivo = useRef(null);
 
     const ocupado = estado !== 'libre';
-    const agotado = !admin && subidos >= VIDEOS_POR_FORMULARIO;
-    const cambiarEstado = (e) => { setEstado(e); onOcupado?.(e !== 'libre'); };
+    const libres = admin ? Infinity : huecosLibres(subidos, evidencias || subidos);
+    const usados = admin ? 0 : VIDEOS_POR_FORMULARIO - libres;
+    const agotado = libres === 0;
+
+    /** Motivo por el que el archivo no se puede subir, o null. */
+    const revisar = async (file) => {
+        if (!file.type.startsWith('video/')) return v('errTipo');
+        if (file.size > VIDEO_MAX_BYTES) return v('errTamano', { mb: VIDEO_MAX_MB });
+        if (admin) return null;
+        const segundos = await duracionDe(file);
+        return segundos !== null && segundos > VIDEO_MAX_SEGUNDOS + 1 ? v('errDuracion', { seg: VIDEO_MAX_SEGUNDOS }) : null;
+    };
+
+    const subirUno = async (file) => {
+        setEstado('preparando');
+        setProgreso(0);
+        const { uploadUrl, registroId } = await llamarFuncion({
+            accion: 'iniciar', tipo, championshipId,
+            trackId: trackId || undefined, claimId: claimId || undefined,
+            contexto: contexto || undefined,
+            tamano: file.size, mime: file.type,
+        });
+        setEstado('subiendo');
+        const videoId = await enviarAYoutube(uploadUrl, file, setProgreso);
+        // La confirmación solo deja traza: si falla, el enlace ya sirve
+        llamarFuncion({ accion: 'confirmar', registroId, videoId }).catch(() => {});
+        return `https://youtu.be/${videoId}`;
+    };
 
     const elegir = async (e) => {
-        const file = e.target.files?.[0];
+        const elegidos = [...(e.target.files || [])];
         e.target.value = '';
-        if (!file) return;
-        setError('');
-        setAviso('');
-        if (!file.type.startsWith('video/')) { setError(v('errTipo')); return; }
-        if (file.size > VIDEO_MAX_BYTES) { setError(v('errTamano', { mb: VIDEO_MAX_MB })); return; }
-        const segundos = await duracionDe(file);
-        if (!admin && segundos !== null && segundos > VIDEO_MAX_SEGUNDOS + 1) { setError(v('errDuracion', { seg: VIDEO_MAX_SEGUNDOS })); return; }
-
-        cambiarEstado('preparando');
-        setProgreso(0);
+        if (elegidos.length === 0) return;
+        setErrores([]);
+        setAvisos(0);
+        setEstado('preparando');
+        onOcupado?.(true);
+        const fallo = (file, texto) => setErrores(prev => [...prev, { nombre: file.name, texto }]);
         try {
-            const { uploadUrl, registroId } = await llamarFuncion({
-                accion: 'iniciar', tipo, championshipId,
-                trackId: trackId || undefined, claimId: claimId || undefined,
-                contexto: contexto || undefined,
-                tamano: file.size, mime: file.type,
-            });
-            cambiarEstado('subiendo');
-            const videoId = await enviarAYoutube(uploadUrl, file, setProgreso);
-            const url = `https://youtu.be/${videoId}`;
-            onSubido(url);
-            setSubidos(n => n + 1);
-            setAviso(v('subido'));
-            // La confirmación solo deja traza: si falla, el enlace ya sirve
-            llamarFuncion({ accion: 'confirmar', registroId, videoId }).catch(() => {});
-        } catch (err) {
-            setError(v(ERRORES_VIDEO[err.codigo] || 'errRed', { mb: VIDEO_MAX_MB }));
+            const validos = [];
+            for (const file of elegidos) {
+                const motivo = await revisar(file);
+                if (motivo) fallo(file, motivo);
+                else if (validos.length >= libres) fallo(file, v('errSobran', { n: VIDEOS_POR_FORMULARIO }));
+                else validos.push(file);
+            }
+            // De uno en uno: el progreso se entiende y la conexión no se reparte
+            for (let i = 0; i < validos.length; i++) {
+                setTurno({ i: i + 1, n: validos.length });
+                try {
+                    const url = await subirUno(validos[i]);
+                    setSubidos(prev => [...prev, url]);
+                    if ((await onSubido(url)) === false) fallo(validos[i], v('errGuardar', { url }));
+                    else setAvisos(n => n + 1);
+                } catch (err) {
+                    // Sin servicio, sin cupo o sin red, los siguientes fallarían igual
+                    fallo(validos[i], v(claveErrorVideo(err.codigo, admin)));
+                    validos.slice(i + 1).forEach(f => fallo(f, v('errOmitido')));
+                    break;
+                }
+            }
         } finally {
-            cambiarEstado('libre');
+            setEstado('libre');
+            onOcupado?.(false);
         }
     };
 
@@ -130,21 +163,24 @@ export default function SubirVideoEvidencia({ tipo, championshipId, trackId, cla
             <button type="button" onClick={() => archivo.current?.click()} disabled={ocupado || agotado || !!bloqueo}
                 className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 transition-all">
                 {estado === 'preparando' ? `⏳ ${v('preparando')}`
-                    : estado === 'subiendo' ? `⏳ ${v('subiendo', { p: progreso })}`
-                        : `🎬 ${v('subir')}`}
+                    : estado === 'subiendo' ? `⏳ ${v('subiendo', { ...turno, p: progreso })}`
+                        : `🎬 ${subidos.length === 0 || (!admin && usados === 0) ? v('subir')
+                            : admin ? v('subirOtroAdmin') : v('subirOtro', { i: usados, n: VIDEOS_POR_FORMULARIO })}`}
             </button>
             {estado === 'subiendo' && (
                 <div className="h-2 bg-white/10 rounded-full overflow-hidden" role="progressbar" aria-valuenow={progreso} aria-valuemin={0} aria-valuemax={100}>
                     <div className="h-full bg-red-500 transition-all" style={{ width: `${progreso}%` }} />
                 </div>
             )}
-            <input ref={archivo} type="file" accept="video/*" onChange={elegir} className="hidden" aria-label={v('subir')} />
+            <input ref={archivo} type="file" accept="video/*" multiple={libres > 1} onChange={elegir} className="hidden" aria-label={v('subir')} />
             {bloqueo && !ocupado && <p className="text-amber-300 text-xs">{v(bloqueo)}</p>}
             <p className="text-gray-500 text-xs">
-                {agotado ? v('errMaximo', { n: VIDEOS_POR_FORMULARIO }) : v(admin ? 'ayudaAdmin' : 'ayuda', { seg: VIDEO_MAX_SEGUNDOS, mb: VIDEO_MAX_MB })}
+                {agotado ? v('errMaximo', { n: VIDEOS_POR_FORMULARIO }) : v(admin ? 'ayudaAdmin' : 'ayuda', { n: VIDEOS_POR_FORMULARIO, seg: VIDEO_MAX_SEGUNDOS, mb: VIDEO_MAX_MB })}
             </p>
-            {aviso && <p className="text-green-300 text-xs" role="status">✅ {aviso}</p>}
-            {error && <p className="text-red-300 text-xs" role="alert">❌ {error}</p>}
+            {avisos > 0 && <p className="text-green-300 text-xs" role="status">✅ {v('subido')}{avisos > 1 ? ` (${avisos})` : ''}</p>}
+            {errores.map(({ nombre, texto }, i) => (
+                <p key={i} className="text-red-300 text-xs break-words" role="alert">❌ <span className="font-semibold">{nombre}:</span> {texto}</p>
+            ))}
             {!admin && <p className="text-gray-400 text-xs pt-1">{v('o')}</p>}
         </div>
     );

@@ -118,5 +118,20 @@ export const ERRORES_VIDEO = {
     tipo: 'errTipo',
     tamano: 'errTamano',
     limite: 'errLimite',
-    campeonato: 'errRed',
+    red: 'errRed',
 };
+
+/**
+ * Clave de texto de un fallo de subida. Solo se habla de la conexión cuando
+ * de verdad falló la red: un error del servidor (autorización de YouTube
+ * caducada, YouTube que rechaza…) no lo arregla el piloto reintentando.
+ */
+export function claveErrorVideo(codigo, admin = false) {
+    if (admin && codigo === 'autorizacion') return 'errAutorizacionAdmin';
+    return ERRORES_VIDEO[codigo] || 'errServicio';
+}
+
+/** Huecos libres del formulario: solo cuentan los clips subidos que siguen en la lista. */
+export function huecosLibres(subidos = [], evidencias = [], maximo = VIDEOS_POR_FORMULARIO) {
+    return Math.max(0, maximo - subidos.filter(u => evidencias.includes(u)).length);
+}

@@ -182,6 +182,7 @@ export default function DefenseForm({ championshipId, championship, claim, defen
                                 contexto={{ autor: accusedName, texto: text }}
                                 bloqueo={accusedName ? null : 'faltaQuien'}
                                 onSubido={url => setEvidence(prev => prev.includes(url) ? prev : [...prev, url])}
+                                evidencias={evidence}
                                 onOcupado={setSubiendoVideo}
                             />
                             <div className="flex gap-2">
