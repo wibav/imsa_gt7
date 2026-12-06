@@ -126,6 +126,7 @@ const SALA = {
         'Igual que durante la carrera': 'Same as in the race',
         'Aleatoria': 'Random',
         // Hora del día (se guarda con el nombre del juego en español)
+        'Amanecer': 'Dawn',
         'Primera h. mañana': 'Early morning',
         'Última h. mañana': 'Late morning',
         'Tarde': 'Afternoon',
@@ -261,6 +262,7 @@ const SALA = {
         'Algunas': 'Algumas',
         'Igual que durante la carrera': 'Igual à corrida',
         'Aleatoria': 'Aleatória',
+        'Amanecer': 'Amanhecer',
         'Primera h. mañana': 'Início da manhã',
         'Última h. mañana': 'Fim da manhã',
         'Tarde': 'Tarde',

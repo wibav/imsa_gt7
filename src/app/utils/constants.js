@@ -228,6 +228,7 @@ export const DAMAGE_OPTIONS = [
  * Horas del día para clima GT7
  */
 export const WEATHER_TIME_OPTIONS = [
+    'Amanecer',
     'Primera h. mañana',
     'Última h. mañana',
     'Tarde',
