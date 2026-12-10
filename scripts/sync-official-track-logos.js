@@ -12,6 +12,8 @@
  * Usage:
  *   node scripts/sync-official-track-logos.js            (dry-run)
  *   node scripts/sync-official-track-logos.js --apply    (sube y escribe)
+ *   node scripts/sync-official-track-logos.js --solo "Autumn Ring" [--apply]
+ *     (solo esa ubicación: no vuelve a subir ni reescribe el resto de logos)
  */
 
 const admin = require("firebase-admin");
@@ -20,6 +22,12 @@ const crypto = require("crypto");
 const datos = require("./data/gt7-track-logos.json");
 
 const APLICAR = process.argv.includes("--apply");
+const iSolo = process.argv.indexOf("--solo");
+const SOLO = iSolo >= 0 ? process.argv[iSolo + 1] : null;
+if (iSolo >= 0 && !datos.logos[SOLO]) {
+    console.error(`--solo: «${SOLO}» no es una ubicación de scripts/data/gt7-track-logos.json`);
+    process.exit(1);
+}
 const BUCKET = "imsa-bd5b6.firebasestorage.app";
 
 const serviceAccount = require(path.join(__dirname, "..", "serviceAccountKey.json"));
@@ -55,13 +63,15 @@ async function subir(archivo) {
     const sinLogo = [];
     snap.forEach((d) => {
         const clave = claveDe(d.data().name);
+        if (SOLO && clave !== SOLO) return;
         if (clave) asignaciones.push({ id: d.id, name: d.data().name, clave });
         else sinLogo.push(d.data().name);
     });
     const usadas = new Set(asignaciones.map((a) => a.clave));
     console.log(`Trazados: ${snap.size} · con logo: ${asignaciones.length} · sin logo: ${sinLogo.length}`);
     sinLogo.forEach((n) => console.log(`  ✗ ${n}`));
-    Object.keys(datos.logos).filter((k) => !usadas.has(k)).forEach((k) => console.log(`  (logo sin uso: ${k})`));
+    if (!SOLO) Object.keys(datos.logos).filter((k) => !usadas.has(k)).forEach((k) => console.log(`  (logo sin uso: ${k})`));
+    if (SOLO) asignaciones.forEach((a) => console.log(`  → [${a.id}] ${a.name}`));
     if (!APLICAR) return console.log("\nDry-run. Usa --apply para subir y escribir.");
 
     const urls = {};

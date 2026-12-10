@@ -1,7 +1,8 @@
 /*
  * Sincroniza la colección `tracks` (catálogo global de circuitos/layouts)
  * contra la lista oficial de GT7 (gran-turismo.com/us/gt7/tracklist/,
- * consultada en agosto 2026 — 41 ubicaciones, 121 trazados).
+ * consultada en agosto 2026 — 41 ubicaciones, 121 trazados; Autumn Ring
+ * añadido en diciembre 2026 con la actualización 1.73 — 42 ubicaciones, 131).
  *
  * Hace dos cosas:
  * 1. Renombra los docs existentes cuyo `name` no coincide exactamente con
@@ -44,7 +45,7 @@ const RENAME_MAP = {
     17: "Circuit Gilles-Villeneuve",
 };
 
-// Lista oficial completa (121), tal cual gran-turismo.com/us/gt7/tracklist/
+// Lista oficial completa (131), tal cual gran-turismo.com/us/gt7/tracklist/
 const OFFICIAL_TRACKS = [
     ["24 Heures du Mans race track", "France"],
     ["24 Heures du Mans race track, no chicane", "France"],
@@ -69,6 +70,17 @@ const OFFICIAL_TRACKS = [
     ["Autódromo de Interlagos", "Brazil"],
     ["Autopolis International Racing Course", "Japan"],
     ["Autopolis International Racing Course - Short Course", "Japan"],
+    // Spec IV: Parte 2 (actualización 1.73, 10-12-2026)
+    ["Autumn Ring", "Japan"],
+    ["Autumn Ring Reverse", "Japan"],
+    ["Autumn Ring - East", "Japan"],
+    ["Autumn Ring - East Reverse", "Japan"],
+    ["Autumn Ring - GP", "Japan"],
+    ["Autumn Ring - GP Reverse", "Japan"],
+    ["Autumn Ring - Mini", "Japan"],
+    ["Autumn Ring - Mini Reverse", "Japan"],
+    ["Autumn Ring - West", "Japan"],
+    ["Autumn Ring - West Reverse", "Japan"],
     ["Blue Moon Bay Speedway", "U.S."],
     ["Blue Moon Bay Speedway - Infield A", "U.S."],
     ["Blue Moon Bay Speedway - Infield A Reverse", "U.S."],
@@ -174,7 +186,7 @@ async function run() {
     const db = admin.firestore();
     const apply = process.argv.includes("--apply");
 
-    console.log(`Lista oficial: ${OFFICIAL_TRACKS.length} trazados (esperado 121)\n`);
+    console.log(`Lista oficial: ${OFFICIAL_TRACKS.length} trazados (esperado 131)\n`);
     console.log(apply ? "Aplicando cambios...\n" : "Dry-run (usa --apply para escribir)\n");
 
     // 1) Renombrar los docs existentes que aún no coinciden con el oficial
