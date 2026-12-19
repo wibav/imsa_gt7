@@ -1835,7 +1835,15 @@ export class FirebaseService {
         // Un veterano de la edición anterior ya está inscrito: lo que tiene
         // que hacer es confirmar su continuidad, no inscribirse de nuevo.
         if (duplicada?.carryover) throw new Error('Ya estás en esta edición por venir de la anterior: confirma tu continuidad con el botón «🔁 Confirmar mi continuidad».');
-        if (duplicada) throw new Error('Ya tienes una inscripción enviada para este campeonato');
+        if (duplicada) {
+          // El formulario traduce el mensaje y lo adapta al estado: a un
+          // piloto rechazado no se le puede decir que ya está inscrito.
+          const error = new Error('Ya tienes una inscripción enviada para este campeonato');
+          error.code = 'inscripcion-duplicada';
+          error.estado = duplicada.status;
+          error.piloto = duplicada.gt7Id || duplicada.psnId || '';
+          throw error;
+        }
       }
 
       const regData = {

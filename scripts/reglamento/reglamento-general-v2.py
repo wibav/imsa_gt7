@@ -14,8 +14,8 @@ no alterar esa numeración.
 import json
 from pathlib import Path
 
-VERSION = '2.3'
-FECHA = '2026-11-14'
+VERSION = '2.4'
+FECHA = '2026-12-19'
 
 
 def lista(subtitulo, items, figuras=None):
@@ -328,7 +328,7 @@ SECCIONES = [
             ]),
             lista('Evidencias', [
                 'La evidencia en vídeo es muy recomendable. Sin ella, los comisarios solo pueden resolver con la repetición o la retransmisión; si no hay imágenes suficientes, la reclamación puede desestimarse.',
-                'Sube el vídeo a YouTube como «Oculto» (No listado), nunca como «Privado»: un vídeo privado no lo pueden ver los comisarios ni la herramienta de análisis.',
+                'Sube el vídeo a YouTube como «Público». Si está «Oculto», la herramienta de análisis no puede verlo; si está «Privado», tampoco los comisarios.',
                 'Muestra el HUD de daños en el vídeo para que se pueda valorar el grado de daño.',
                 'Si no puedes subirlo, envíalo por privado a los comisarios; ellos lo adjuntarán a la reclamación.',
             ]),

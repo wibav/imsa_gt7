@@ -1650,14 +1650,14 @@ def suggest_claim_resolution(req: https_fn.Request) -> https_fn.Response:
             'skippedUrls': skipped_urls,
         }, 422)
 
-    # Gemini solo ve videos públicos u ocultos: con uno privado responde 403
+    # Gemini solo ve videos públicos: con uno privado responde 403
     # «The caller does not have permission», que parecía un fallo de la clave.
     privados = [u for u in youtube_urls if not _youtube_accesible(u)]
     if privados:
         return _role_json({
             'ok': False,
             'error': 'Gemini no puede ver estos videos porque están en «Privado» en YouTube: '
-                     + ', '.join(privados) + '. Cámbialos a «Oculto» (No listado) en YouTube Studio y vuelve a pedir la sugerencia.',
+                     + ', '.join(privados) + '. Cámbialos a «Público» en YouTube Studio y vuelve a pedir la sugerencia.',
             'privateUrls': privados,
         }, 422)
 
@@ -1767,6 +1767,14 @@ def suggest_claim_resolution(req: https_fn.Request) -> https_fn.Response:
         detail = e.read().decode('utf-8', errors='ignore')
         if cupo_consumido:
             _devolver_uso_ia(db, org_ref, current_month)
+        if e.code == 403 and 'caller does not have permission' in detail:
+            # Desde diciembre de 2026 responde esto mismo a los «Ocultos»
+            return _role_json({
+                'ok': False,
+                'error': 'Gemini no puede ver el video porque está en «Oculto» en YouTube: ahora solo admite videos '
+                         'públicos. Cámbialo a «Público» en YouTube Studio (o pídeselo al piloto si es suyo) y vuelve '
+                         'a pedir la sugerencia. Videos de esta reclamación: ' + ', '.join(youtube_urls),
+            }, 422)
         return _role_json({'ok': False, 'error': f'Error de Gemini ({e.code}): {detail[:300]}'}, 502)
     except Exception as e:
         if cupo_consumido:
@@ -2287,6 +2295,61 @@ def on_continuation_written(event: firestore_fn.Event) -> None:
         f'{cabecera}\n{org_tag}🏆 {_esc(champ.get("name"))}\n🎮 {_esc(piloto)}{psn_info}\n{linea_sala}\n'
         f'📊 {resumen["confirmados"]} de {resumen["veteranos"]} veteranos confirmados'
     )
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Aviso de inscripción nueva
+#
+# Antes lo mandaba el navegador del piloto justo después de guardar: si se
+# cortaba la conexión o cerraba la página, la inscripción quedaba guardada y
+# el aviso se perdía sin rastro. Aquí sale del propio cambio en Firestore.
+# ══════════════════════════════════════════════════════════════════════════
+
+def _inscripciones_nuevas(antes: dict | None, despues: dict | None) -> list[dict]:
+    """Inscripciones públicas que están en `despues` y no estaban en `antes`.
+
+    No cuentan las altas manuales del admin ni los veteranos traídos de la
+    edición anterior: esos no se han inscrito ellos."""
+    previas = {r.get('id') for r in (antes or {}).get('registrations') or []}
+    return [r for r in (despues or {}).get('registrations') or []
+            if r.get('id') and r['id'] not in previas
+            and not r.get('addedByAdmin') and not r.get('carryover')]
+
+
+def _texto_inscripcion(champ: dict, reg: dict, org_name: str | None = None) -> str:
+    org_tag = f'🏢 {_esc(org_name)}\n' if org_name else ''
+    campeonato = f'🏆 {_esc(champ.get("name"))}\n'
+    pilotos = reg.get('drivers')
+    if isinstance(pilotos, list) and pilotos:
+        lineas = '\n'.join(
+            f'🎮 {_esc(d.get("gt7Id") or d.get("psnId") or "?")}'
+            + (f' ({_esc(d["category"])})' if d.get('category') else '')
+            for d in pilotos)
+        return f'📋 <b>Nueva inscripción de equipo</b>\n{org_tag}{campeonato}👥 {_esc(reg.get("teamName"))}\n{lineas}'
+    psn = f' (PSN: {_esc(reg["psnId"])})' if reg.get('psnId') else ''
+    piloto = _esc(reg.get('gt7Id') or reg.get('name') or '?')
+    return f'📋 <b>Nueva inscripción</b>\n{org_tag}{campeonato}🎮 {piloto}{psn}'
+
+
+@firestore_fn.on_document_updated(document='championships/{champId}',
+                                  region='us-central1', secrets=['TELEGRAM_BOT_TOKEN'])
+def on_registration_added(event: firestore_fn.Event) -> None:
+    if not event.data or not event.data.before or not event.data.after:
+        return
+    champ = event.data.after.to_dict() or {}
+    nuevas = _inscripciones_nuevas(event.data.before.to_dict(), champ)
+    if not nuevas:
+        return
+    org_name = None
+    if champ.get('orgId'):
+        try:
+            org = fb_firestore.client().collection('organizations').document(champ['orgId']).get()
+            org_name = (org.to_dict() or {}).get('name')
+        except Exception:
+            print(f'[on_registration_added] sin nombre de organización: {tb.format_exc()}')
+    for reg in nuevas:
+        if not _send_telegram_message(_texto_inscripcion(champ, reg, org_name)):
+            print(f'[on_registration_added] aviso NO enviado: {event.params["champId"]}/{reg["id"]}')
 
 
 # ══════════════════════════════════════════════════════════════════════════

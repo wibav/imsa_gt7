@@ -3,7 +3,6 @@
 import AvisoComunidad from '../common/AvisoComunidad';
 import { useState } from 'react';
 import { FirebaseService } from '../../services/firebaseService';
-import { sendTelegramNotification } from '../../utils/telegram';
 import { isRegulationsEmpty } from '../../utils/regulations';
 import RegulationsPdfButton from './RegulationsPdfButton';
 import SimilarPilotHint from '../common/SimilarPilotHint';
@@ -47,6 +46,8 @@ export default function RegistrationForm({ championship, onClose, onSuccess }) {
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
+    // Ya inscrito (o en revisión): es una buena noticia, no un error
+    const [avisoInscrito, setAvisoInscrito] = useState('');
     // Avisos «¿Eres tú?» sin contestar, por campo ('gt7Id', 'piloto-0'…)
     const [avisosPendientes, setAvisosPendientes] = useState({});
     const [marcarAvisos, setMarcarAvisos] = useState(false);
@@ -92,6 +93,7 @@ export default function RegistrationForm({ championship, onClose, onSuccess }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setAvisoInscrito('');
 
         if (hayAvisoPendiente) {
             setMarcarAvisos(true);
@@ -113,12 +115,7 @@ export default function RegistrationForm({ championship, onClose, onSuccess }) {
 
         setSubmitting(true);
         try {
-            // best-effort, no bloquea la inscripción si falla
-            const org = championship.orgId
-                ? await FirebaseService.getOrganization(championship.orgId).catch(() => null)
-                : null;
-            const orgTag = org?.name ? `🏢 ${org.name}\n` : '';
-
+            // El aviso de Telegram lo envía on_registration_added (functions/main.py)
             if (isTeamMode) {
                 const data = {
                     teamName: teamName.trim(),
@@ -131,13 +128,6 @@ export default function RegistrationForm({ championship, onClose, onSuccess }) {
                     ...(registration.acceptRules ? { acceptedRules: true, acceptedRulesAt: new Date().toISOString() } : {})
                 };
                 await FirebaseService.submitRegistration(championship.id, data);
-                sendTelegramNotification(
-                    `📋 <b>Nueva inscripción de equipo</b>\n` +
-                    orgTag +
-                    `🏆 ${championship.name}\n` +
-                    `👥 ${data.teamName}\n` +
-                    data.drivers.map(d => `🎮 ${d.gt7Id}${d.category ? ` (${d.category})` : ''}`).join('\n')
-                );
             } else {
                 const data = {};
                 visibleFields.forEach(f => {
@@ -148,17 +138,20 @@ export default function RegistrationForm({ championship, onClose, onSuccess }) {
                     data.acceptedRulesAt = new Date().toISOString();
                 }
                 await FirebaseService.submitRegistration(championship.id, data);
-                const gt7Id = data.gt7Id || '?';
-                const psnId = data.psnId ? ` (PSN: ${data.psnId})` : '';
-                sendTelegramNotification(
-                    `📋 <b>Nueva inscripción</b>\n${orgTag}🏆 ${championship.name}\n🎮 ${gt7Id}${psnId}`
-                );
             }
 
             setSuccess(true);
             onSuccess?.();
         } catch (err) {
-            setError(err.message || t('formularios.inscripcion.errEnviar'));
+            if (err.code !== 'inscripcion-duplicada') {
+                setError(err.message || t('formularios.inscripcion.errEnviar'));
+            } else if (err.estado === 'approved') {
+                setAvisoInscrito(t('formularios.inscripcion.yaInscrito', { piloto: err.piloto }));
+            } else if (err.estado === 'rejected') {
+                setError(t('formularios.inscripcion.yaRechazada', { piloto: err.piloto }));
+            } else {
+                setAvisoInscrito(t('formularios.inscripcion.yaEnRevision', { piloto: err.piloto }));
+            }
         } finally {
             setSubmitting(false);
         }
@@ -306,6 +299,11 @@ export default function RegistrationForm({ championship, onClose, onSuccess }) {
                     {error && (
                         <div className="bg-red-500/20 border border-red-400/50 text-red-200 p-3 rounded-lg text-sm">
                             ❌ {error}
+                        </div>
+                    )}
+                    {avisoInscrito && (
+                        <div role="status" className="bg-green-500/20 border border-green-400/50 text-green-100 p-3 rounded-lg text-sm">
+                            ✅ {avisoInscrito}
                         </div>
                     )}
 

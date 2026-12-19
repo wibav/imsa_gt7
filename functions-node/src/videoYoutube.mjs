@@ -3,11 +3,11 @@
  *
  * POST { accion: 'iniciar', tipo, championshipId, trackId?, claimId?, contexto?, tamano, mime }
  *   → { ok, uploadUrl, registroId }
- *   Abre en YouTube una sesión de subida reanudable como «Oculto» y devuelve
+ *   Abre en YouTube una sesión de subida reanudable como «Público» y devuelve
  *   su dirección: el navegador envía ahí el archivo. La sesión solo admite
  *   ese vídeo, con ese tamaño, así que no expone la autorización de la cuenta.
- *   Título y descripción llevan el contexto del incidente: con claimId, el
- *   de la reclamación guardada; si no, el borrador del formulario.
+ *   Título y descripción solo dicen carrera y momento (con claimId, los de
+ *   la reclamación guardada): al ser público, no llevan nombres.
  *
  * POST { accion: 'confirmar', registroId, videoId }
  *   → { ok, url }
@@ -166,7 +166,7 @@ async function iniciar(db, body, origen, ip, idToken) {
         ? (await champRef.collection('claims').doc(claimId).get()).data()
         : null;
     const reclamacion = guardada
-        ? contextoSeguro({ ...guardada, accusedNames: guardada.accusedNames || [guardada.accusedName].filter(Boolean) })
+        ? contextoSeguro(guardada)
         : borrador;
     let idCarrera = typeof trackId === 'string' ? trackId : '';
     if (!idCarrera && guardada) idCarrera = guardada.trackId || '';
@@ -181,12 +181,12 @@ async function iniciar(db, body, origen, ip, idToken) {
     await reservarCupo(db, ipHash, personal);
 
     const datosVideo = {
-        tipo, campeonato: champ.name, carrera: pista?.name, ronda: pista?.round, fecha: pista?.date,
-        reclamacion, autor: borrador.autor, texto: borrador.texto,
+        campeonato: champ.name, carrera: pista?.name, ronda: pista?.round, fecha: pista?.date,
+        reclamacion,
         url: `${origen}/championships/?id=${championshipId}`,
     };
     const titulo = tituloVideo(datosVideo);
-    const res = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+    const res = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false', {
         method: 'POST',
         headers: {
             Authorization: `Bearer ${token}`,
@@ -202,7 +202,7 @@ async function iniciar(db, body, origen, ip, idToken) {
                 description: descripcionVideo(datosVideo),
                 categoryId: '20', // Gaming
             },
-            status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false, embeddable: true },
+            status: { privacyStatus: 'public', selfDeclaredMadeForKids: false, embeddable: true },
         }),
     });
     if (!res.ok) {

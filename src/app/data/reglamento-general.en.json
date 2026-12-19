@@ -1,6 +1,6 @@
 {
- "version": "2.3",
- "fecha": "2026-11-14",
+ "version": "2.4",
+ "fecha": "2026-12-19",
  "idioma": "en",
  "sections": [
   {
@@ -627,7 +627,7 @@
      "subtitle": "Evidence",
      "items": [
       "Video evidence is strongly recommended. Without it, the stewards can only decide using the replay or the broadcast; if there is not enough footage, the protest may be dismissed.",
-      "Upload the video to YouTube as «Unlisted», never as «Private»: a private video cannot be seen by the stewards or the analysis tool.",
+      "Upload the video to YouTube as «Public». If it is «Unlisted», the analysis tool cannot see it; if it is «Private», neither can the stewards.",
       "Show the damage HUD in the video so the level of damage can be assessed.",
       "If you cannot upload it, send it privately to the stewards; they will attach it to the protest."
      ]

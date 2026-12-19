@@ -1,6 +1,6 @@
 {
- "version": "2.3",
- "fecha": "2026-11-14",
+ "version": "2.4",
+ "fecha": "2026-12-19",
  "idioma": "pt",
  "sections": [
   {
@@ -627,7 +627,7 @@
      "subtitle": "Provas",
      "items": [
       "A prova em vídeo é muito recomendável. Sem ela, os comissários só podem decidir com a repetição ou a transmissão; se não houver imagens suficientes, a reclamação pode ser indeferida.",
-      "Carrega o vídeo no YouTube como «Não listado», nunca como «Privado»: um vídeo privado não pode ser visto pelos comissários nem pela ferramenta de análise.",
+      "Carrega o vídeo no YouTube como «Público». Se estiver «Não listado», a ferramenta de análise não o consegue ver; se estiver «Privado», os comissários também não.",
       "Mostra o HUD de danos no vídeo para que se possa avaliar o grau de dano.",
       "Se não o conseguires carregar, envia-o em privado aos comissários; eles anexam-no à reclamação."
      ]

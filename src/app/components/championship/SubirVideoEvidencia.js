@@ -58,21 +58,21 @@ function enviarAYoutube(uploadUrl, file, onProgreso) {
 /**
  * Botón «Subir clips a YouTube» de los formularios de reclamación, descargo y
  * alegación. Se pueden elegir varios: van uno tras otro, directos del
- * navegador a YouTube como «Oculto», y cada enlace se añade a las pruebas con
+ * navegador a YouTube como «Público», y cada enlace se añade a las pruebas con
  * onSubido(url) (si devuelve false, no se pudo guardar). Con `evidencias` (la
  * lista del formulario), quitar un clip devuelve su hueco. Ver utils/videoEvidencia.
  *
  * Con `admin` (panel de comisarios): textos en español y sin el máximo de
  * clips por formulario ni el de duración; el de tamaño se mantiene.
  *
- * El vídeo lleva en YouTube el contexto del incidente (título y
- * descripción): con `claimId` la función lo lee de la reclamación guardada;
- * en una reclamación nueva viaja el borrador del formulario (`contexto`).
+ * El vídeo es público: en YouTube solo lleva la carrera y el momento del
+ * incidente, sin nombres. Con `claimId` la función los lee de la reclamación
+ * guardada; en una nueva, del borrador del formulario (`contexto`).
  * Mientras `bloqueo` traiga una clave de texto, el botón explica qué falta
  * rellenar antes de subir.
  *
  * @param {'reclamacion'|'descargo'|'alegacion'} tipo
- * @param {{ reporterName?, accusedNames?, lap?, minute?, description?, autor?, texto? }} contexto
+ * @param {{ lap?, minute? }} contexto
  */
 export default function SubirVideoEvidencia({ tipo, championshipId, trackId, claimId, contexto, bloqueo, evidencias, onSubido, onOcupado, admin = false }) {
     const { t } = useI18n();
@@ -107,7 +107,7 @@ export default function SubirVideoEvidencia({ tipo, championshipId, trackId, cla
         const { uploadUrl, registroId } = await llamarFuncion({
             accion: 'iniciar', tipo, championshipId,
             trackId: trackId || undefined, claimId: claimId || undefined,
-            contexto: contexto || undefined,
+            contexto: contexto ? { lap: contexto.lap, minute: contexto.minute } : undefined,
             tamano: file.size, mime: file.type,
         });
         setEstado('subiendo');
