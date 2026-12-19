@@ -1245,6 +1245,18 @@ def _is_youtube_url(url: str) -> bool:
     return 'youtube.com' in url or 'youtu.be' in url
 
 
+def _sin_referencias(texto) -> str:
+    """Quita las referencias internas a precedentes ([P5], [P1, P2]) que se
+    le escapen a Gemini en el texto que se publica."""
+    ref = r'[\[(]P\d+(?:\s*(?:,|y|-)\s*P?\d+)*[\])]'
+    texto = str(texto or '')
+    # «Conforme al precedente [P5], se aplica…» → «Se aplica…»
+    texto = re.sub(rf'(^|[.!?]\s+)(?:Conforme|De acuerdo|En línea|Siguiendo|Según)[^.,;\[(]*precedentes?\s*{ref}(?:\s*(?:,|y)\s*{ref})*\s*,\s*(\w)',
+                   lambda m: m.group(1) + m.group(2).upper(), texto)
+    texto = re.sub(rf'\s*{ref}', '', texto)
+    return texto.strip()
+
+
 def _youtube_accesible(url: str) -> bool:
     """False si YouTube dice que el video es privado o no existe (oEmbed
     responde 401/403/404). Ante cualquier otro fallo se da por bueno y que
@@ -1735,7 +1747,8 @@ def suggest_claim_resolution(req: https_fn.Request) -> https_fn.Response:
         'Ten en cuenta la reincidencia del historial y lo que ya penalizó el juego según la sala.',
         '- articulos: los apartados del reglamento en que te basas, citando su numeración o título tal cual aparecen.',
         '- justificacion: por qué, relacionando lo observado con esos artículos (máx. 80 palabras).',
-        '- resolucion: texto breve y neutral listo para publicar como resolución (máx. 60 palabras).',
+        '- resolucion: texto breve y neutral listo para publicar como resolución (máx. 60 palabras). Lo leen los '
+        'pilotos: no menciones precedentes ni referencias como [P1], que solo ve el comisario.',
         '- precedentes: las referencias [P1], [P2]… de las resoluciones anteriores que sean casos realmente '
         'parecidos y en las que te apoyas (vacío si ninguna lo es). Sé coherente con ellas: ante hechos '
         'equivalentes, la misma decisión y una sanción equivalente; si te apartas, explica por qué en la '
@@ -1817,6 +1830,7 @@ def suggest_claim_resolution(req: https_fn.Request) -> https_fn.Response:
             citados.append({'ref': f'P{i + 1}', 'texto': f'{p["carrera"]} ({p["campeonato"]}): reclamación {p["decision"]}'
                             + (f', {p["sancion"]}' if p['sancion'] else '') + f'. {p["resolucion"]}'})
     data['precedentesCitados'] = citados
+    data['resolucion'] = _sin_referencias(data.get('resolucion'))
     suggestion = '\n'.join(filter(None, [
         f'1) {data.get("observacion") or ""}'.strip(),
         f'2) Valoración: {(data.get("valoracion") or "").replace("_", " ")} · Decisión: {data.get("decision") or "?"}',
