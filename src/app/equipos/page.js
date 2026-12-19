@@ -13,6 +13,7 @@ import ShareButton from "../components/ShareButton";
 import TeamRequestForm from "../components/common/TeamRequestForm";
 import LoadingSkeleton from "../components/common/LoadingSkeleton";
 import { useI18n } from "../i18n";
+import useNombrePiloto from "../components/common/useNombrePiloto";
 
 /**
  * Equipos de la comunidad.
@@ -167,6 +168,7 @@ function BannerEquipo({ equipo, className }) {
 
 function TarjetaEquipo({ datos, posicion, orden }) {
     const { t } = useI18n();
+    const nombreVisible = useNombrePiloto();
     const { equipo, total, plantilla } = datos;
     return (
         // Enlace y no <button>: un botón centra su contenido en vertical, y
@@ -203,7 +205,7 @@ function TarjetaEquipo({ datos, posicion, orden }) {
                 {plantilla.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-4">
                         {plantilla.slice(0, 4).map(m => (
-                            <span key={m.pilot} className="text-xs bg-white/10 text-gray-300 px-2 py-0.5 rounded">{m.pilot}</span>
+                            <span key={m.pilot} className="text-xs bg-white/10 text-gray-300 px-2 py-0.5 rounded">{nombreVisible(m.pilot)}</span>
                         ))}
                         {plantilla.length > 4 && <span className="text-xs text-gray-500 px-1">+{plantilla.length - 4}</span>}
                     </div>
@@ -224,6 +226,7 @@ function Dato({ valor, label, activo = false }) {
 
 function FichaEquipo({ datos, router }) {
     const { t, locale } = useI18n();
+    const nombreVisible = useNombrePiloto();
     const { equipo, total, plantilla, exMiembros, campeonatos, eventos } = datos;
     const fmtMes = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(locale, { month: 'short', year: 'numeric' }) : '—');
 
@@ -295,9 +298,9 @@ function FichaEquipo({ datos, router }) {
                                         // Sin estadísticas = aún no ha corrido: no tiene ficha en Pilotos
                                         // ("Piloto no encontrado"), así que la fila no enlaza.
                                         <tr key={m.pilot} className={m.stats ? 'hover:bg-white/5 cursor-pointer' : ''}
-                                            onClick={m.stats ? () => router.push(`/pilots?name=${encodeURIComponent(m.pilot)}`) : undefined}>
+                                            onClick={m.stats ? () => router.push(`/pilots?name=${encodeURIComponent(nombreVisible(m.pilot))}`) : undefined}>
                                             <td className="px-4 py-2 text-white font-semibold">
-                                                {m.pilot}
+                                                {nombreVisible(m.pilot)}
                                                 {!m.stats && (
                                                     <span className="ml-2 text-[11px] font-normal text-gray-400 bg-white/5 border border-white/10 rounded-full px-2 py-0.5 whitespace-nowrap">
                                                         {t('equipos.sinCarreras')}
@@ -313,7 +316,7 @@ function FichaEquipo({ datos, router }) {
                                     {exMiembros.map(m => (
                                         <tr key={`ex-${m.pilot}`} className="text-gray-500">
                                             <td className="px-4 py-2">
-                                                {m.pilot} <span className="text-[11px] bg-white/5 border border-white/10 rounded-full px-2 py-0.5 ml-1">{t('equipos.exNoSuma')}</span>
+                                                {nombreVisible(m.pilot)} <span className="text-[11px] bg-white/5 border border-white/10 rounded-full px-2 py-0.5 ml-1">{t('equipos.exNoSuma')}</span>
                                             </td>
                                             <td className="px-3 py-2 whitespace-nowrap text-right" colSpan={4}>{t('equipos.hasta', { fecha: fmtMes(m.to) })}</td>
                                         </tr>
@@ -335,7 +338,7 @@ function FichaEquipo({ datos, router }) {
                                     <div className="text-white text-sm font-semibold break-words">🏆 {c.name}</div>
                                     <div className="text-gray-400 text-xs mt-0.5">
                                         {t('campeonato.pilotos', { n: c.pilotos.length })}
-                                        {c.mejor && <> · {t('equipos.mejor')}: {c.mejor.pilot}, <span className={c.mejor.posicion === 1 ? 'text-yellow-400 font-bold' : 'text-gray-200'}>P{c.mejor.posicion}</span></>}
+                                        {c.mejor && <> · {t('equipos.mejor')}: {nombreVisible(c.mejor.pilot)}, <span className={c.mejor.posicion === 1 ? 'text-yellow-400 font-bold' : 'text-gray-200'}>P{c.mejor.posicion}</span></>}
                                     </div>
                                 </button>
                             ))}
@@ -345,7 +348,7 @@ function FichaEquipo({ datos, router }) {
                                     <div className="text-white text-sm font-semibold break-words">🎪 {ev.title}</div>
                                     <div className="text-gray-400 text-xs mt-0.5">
                                         {ev.date && `${fmtMes(ev.date)} · `}{t('campeonato.pilotos', { n: ev.pilotos.length })}
-                                        {ev.mejor && <> · {t('equipos.mejor')}: {ev.mejor.pilot}, <span className={ev.mejor.posicion === 1 ? 'text-yellow-400 font-bold' : 'text-gray-200'}>P{ev.mejor.posicion}</span></>}
+                                        {ev.mejor && <> · {t('equipos.mejor')}: {nombreVisible(ev.mejor.pilot)}, <span className={ev.mejor.posicion === 1 ? 'text-yellow-400 font-bold' : 'text-gray-200'}>P{ev.mejor.posicion}</span></>}
                                     </div>
                                 </button>
                             ))}

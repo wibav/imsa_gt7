@@ -1,5 +1,6 @@
 "use client";
 import { useI18n } from '../../i18n';
+import useNombrePiloto from '../common/useNombrePiloto';
 import { ESTADO_IMAGEN } from '../../utils/podiumImages';
 
 export const MEDALLAS = { 1: '🥇', 2: '🥈', 3: '🥉' };
@@ -76,12 +77,13 @@ export function CabeceraSala({ color, titulo }) {
 }
 
 export function ListaPodio({ podium = [], puntos }) {
+    const nombreVisible = useNombrePiloto();
     return (
         <ol className="space-y-1">
             {(podium || []).map(p => (
                 <li key={p.pos} className="flex items-center gap-2 text-sm">
                     <span aria-hidden="true">{MEDALLAS[p.pos]}</span>
-                    <span className="text-white font-medium truncate">{p.name}</span>
+                    <span className="text-white font-medium truncate">{nombreVisible(p.name)}</span>
                     <span className="ml-auto text-orange-300 font-bold whitespace-nowrap">{puntos(p.points)}</span>
                 </li>
             ))}
