@@ -407,7 +407,7 @@ export default function ChampionshipDetailPage() {
         const tabla = sala.key === 'general'
             ? advancedDriverStandings
             : divisionsStandings.find(d => d.division.id === sala.key)?.driverStandings || [];
-        return { ...sala, podium: podioDe(tabla, tracks) };
+        return { ...sala, podium: podioDe(tabla) };
     });
     // Podios: solo con el campeonato finalizado y alguna imagen lista. Se
     // generan, suben y quitan desde el panel de administración.

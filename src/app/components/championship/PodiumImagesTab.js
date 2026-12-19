@@ -76,14 +76,18 @@ export function CabeceraSala({ color, titulo }) {
     );
 }
 
-export function ListaPodio({ podium = [], puntos }) {
+export function ListaPodio({ podium = [], puntos, conCoche = false }) {
     const nombreVisible = useNombrePiloto();
     return (
         <ol className="space-y-1">
             {(podium || []).map(p => (
                 <li key={p.pos} className="flex items-center gap-2 text-sm">
                     <span aria-hidden="true">{MEDALLAS[p.pos]}</span>
-                    <span className="text-white font-medium truncate">{nombreVisible(p.name)}</span>
+                    <span className="min-w-0">
+                        <span className="block text-white font-medium truncate">{nombreVisible(p.name)}</span>
+                        {p.team && <span className="block text-gray-300 text-xs truncate">{p.team}</span>}
+                        {conCoche && <span className="block text-gray-300 text-xs truncate">🏎️ {p.car || 'Sin coche registrado: se usa la categoría'}</span>}
+                    </span>
                     <span className="ml-auto text-orange-300 font-bold whitespace-nowrap">{puntos(p.points)}</span>
                 </li>
             ))}

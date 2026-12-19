@@ -18,9 +18,11 @@ const puntos = (n) => `${n} pts`;
  */
 export default function PodiumImagesAdmin({ championshipId, championship, teams, tracks, penalties, divisions, declarations, images = [], onChange }) {
     const [identidades, setIdentidades] = useState(null);
+    const [equipos, setEquipos] = useState(null);
 
     useEffect(() => {
         FirebaseService.getPilotIdentities().then(setIdentidades).catch(() => setIdentidades([]));
+        FirebaseService.getRacingTeams().then(setEquipos).catch(() => setEquipos([]));
     }, []);
 
     const generando = images.some(i => i.status === ESTADO_IMAGEN.GENERANDO);
@@ -31,12 +33,12 @@ export default function PodiumImagesAdmin({ championshipId, championship, teams,
         return () => clearInterval(id);
     }, [generando, onChange]);
 
-    if (identidades === null) {
+    if (identidades === null || equipos === null) {
         return <p className="text-gray-300">Cargando clasificaciones…</p>;
     }
 
     const porClave = Object.fromEntries(images.map(i => [i.id, i]));
-    const salas = salasConPodio({ championship, teams, tracks, penalties, divisions, pilotIdentities: identidades, declarations });
+    const salas = salasConPodio({ championship, teams, tracks, penalties, divisions, pilotIdentities: identidades, declarations, racingTeams: equipos });
     const visibles = salas.filter(s => s.terminada || porClave[s.key]);
     const enCurso = salas.filter(s => !s.terminada && !porClave[s.key]);
 
@@ -80,8 +82,9 @@ function TarjetaSala({ sala, imagen, championshipId, championship, onChange }) {
     const archivo = useRef(null);
 
     // Datos que se guardan con la imagen: el podio queda fijo aunque la
-    // rotación cambie después a los pilotos de sala.
-    const podium = imagen?.podium?.length ? imagen.podium : sala.podium;
+    // rotación cambie después a los pilotos de sala. Coches y equipos sí se
+    // vuelven a buscar, para que regenerar recoja los datos actuales.
+    const podium = imagen?.podium?.length ? sala.completar(imagen.podium) : sala.podium;
     const datos = {
         salaName: sala.name || '',
         color: sala.color || '',
@@ -161,7 +164,7 @@ function TarjetaSala({ sala, imagen, championshipId, championship, onChange }) {
             )}
 
             <div className="p-4 space-y-3">
-                <ListaPodio podium={podium} puntos={puntos} />
+                <ListaPodio podium={podium} puntos={puntos} conCoche />
 
                 {estado !== ESTADO_IMAGEN.GENERANDO && (
                     <div className="pt-3 border-t border-white/10 space-y-2">
@@ -188,7 +191,7 @@ function TarjetaSala({ sala, imagen, championshipId, championship, onChange }) {
                         <input ref={archivo} type="file" accept="image/png,image/jpeg,image/webp" onChange={subir} className="hidden" aria-label="Subir imagen de campeones" />
                         {ocupado && <p className="text-gray-400 text-xs" role="status">⏳ Guardando…</p>}
                         {error && <p className="text-red-300 text-xs" role="alert">❌ {error}</p>}
-                        <p className="text-gray-500 text-xs">«Copiar prompt» te da el texto para generarla tú mismo fuera de la web y subirla después.</p>
+                        <p className="text-gray-500 text-xs">La imagen generada con IA lleva el logo de GT7 Championships. «Copiar prompt» te da el texto para generarla tú mismo fuera de la web y subirla después; esa no lleva el logo.</p>
                     </div>
                 )}
             </div>

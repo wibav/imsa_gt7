@@ -14,6 +14,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { randomUUID } from 'node:crypto';
+import { ponerLogo } from './logoPodio.mjs';
 import { prepararRotacion } from '../../src/app/utils/divisionRotation.js';
 import { construirPromptPodio, ESTADO_IMAGEN } from '../../src/app/utils/podiumImages.js';
 
@@ -140,8 +141,9 @@ export const generar_imagen_podio = onDocumentWritten(
         const ref = event.data.after.ref;
         try {
             const prompt = construirPromptPodio(despues);
-            const { modelo, mime, datos } = await generarImagen(prompt, GEMINI_API_KEY.value());
-            const extension = mime.includes('jpeg') ? 'jpg' : mime.split('/')[1] || 'png';
+            const generada = await generarImagen(prompt, GEMINI_API_KEY.value());
+            const { modelo } = generada;
+            const { mime, extension, datos } = await ponerLogo(generada.datos);
             const ruta = `championships/${champId}/podios/${clave}-${Date.now()}.${extension}`;
             const token = randomUUID();
             const bucket = getStorage().bucket();
