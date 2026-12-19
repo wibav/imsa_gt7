@@ -25,12 +25,14 @@ import PilotTeamAvatar from "../components/common/PilotTeamAvatar";
 import RoomConfigView from "../components/championship/RoomConfigView";
 import { salaDeEvento, resumenSalaEvento } from "../utils/roomConfig";
 import { useI18n } from "../i18n";
+import useNombrePiloto from '../components/common/useNombrePiloto';
 
 function EventDetailContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const eventId = searchParams.get("id");
     const { t, lang, locale } = useI18n();
+    const nombreVisible = useNombrePiloto();
 
     const [event, setEvent] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -516,7 +518,7 @@ function EventDetailContent() {
                                     {event.participants.map((p, idx) => (
                                         <tr key={idx} className="border-b border-white/5 hover:bg-white/5 transition-colors">
                                             <td className="py-2.5 px-3 text-gray-500 font-mono">{idx + 1}</td>
-                                            <td className="py-2.5 px-3 text-white font-semibold"><span className="flex items-center gap-2"><PilotTeamAvatar name={p.gt7Id || p.name} aliases={[p.psnId, p.name].filter(Boolean)} size="xs" />{p.gt7Id || p.name || "-"}</span></td>
+                                            <td className="py-2.5 px-3 text-white font-semibold"><span className="flex items-center gap-2"><PilotTeamAvatar name={p.gt7Id || p.name} aliases={[p.psnId, p.name].filter(Boolean)} size="xs" />{nombreVisible(p.gt7Id, p.name, p.psnId) || "-"}</span></td>
                                             <td className="py-2.5 px-3 text-gray-300">{p.psnId || "-"}</td>
                                             {event.participants.some(p => p.country) && (
                                                 <td className="py-2.5 px-3 text-gray-300">{p.country || "-"}</td>
@@ -572,7 +574,7 @@ function EventDetailContent() {
                                     {event.participants.map((p, pIdx) => (
                                         <li key={p.id || pIdx} className="flex items-start gap-3">
                                             <span className="text-orange-400 text-lg leading-none pt-0.5">•</span>
-                                            <span className="text-white font-medium inline-flex items-center gap-2"><PilotTeamAvatar name={p.gt7Id || p.psnId} aliases={[p.psnId].filter(Boolean)} size="xs" />{p.gt7Id || p.psnId || t('formularios.inscripcion.piloto', { n: pIdx + 1 })}</span>
+                                            <span className="text-white font-medium inline-flex items-center gap-2"><PilotTeamAvatar name={p.gt7Id || p.psnId} aliases={[p.psnId].filter(Boolean)} size="xs" />{nombreVisible(p.gt7Id, p.psnId) || t('formularios.inscripcion.piloto', { n: pIdx + 1 })}</span>
                                         </li>
                                     ))}
                                 </ul>
@@ -601,7 +603,7 @@ function EventDetailContent() {
                                                     <td className="py-3 px-3 font-bold text-white">
                                                         {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}°`}
                                                     </td>
-                                                    <td className="py-3 px-3 text-white font-semibold"><span className="flex items-center gap-2"><PilotTeamAvatar name={r.driverName} size="xs" />{r.driverName || "-"}</span></td>
+                                                    <td className="py-3 px-3 text-white font-semibold"><span className="flex items-center gap-2"><PilotTeamAvatar name={r.driverName} size="xs" />{nombreVisible(r.driverName, r.psnId) || "-"}</span></td>
                                                     {event.results.some(r => r.psnId) && (
                                                         <td className="py-3 px-3 text-gray-400">{r.psnId || "-"}</td>
                                                     )}
@@ -697,7 +699,7 @@ function EventDetailContent() {
                                                             {room.participants.map((p, pIdx) => (
                                                                 <li key={pIdx} className="flex items-start gap-3">
                                                                     <span className="text-orange-400 text-lg leading-none pt-0.5">•</span>
-                                                                    <span className="text-white font-medium inline-flex items-center gap-2"><PilotTeamAvatar name={p.gt7Id || p.name} aliases={[p.psnId, p.name].filter(Boolean)} size="xs" />{p.gt7Id || p.name || t('formularios.inscripcion.piloto', { n: pIdx + 1 })}</span>
+                                                                    <span className="text-white font-medium inline-flex items-center gap-2"><PilotTeamAvatar name={p.gt7Id || p.name} aliases={[p.psnId, p.name].filter(Boolean)} size="xs" />{nombreVisible(p.gt7Id, p.name, p.psnId) || t('formularios.inscripcion.piloto', { n: pIdx + 1 })}</span>
                                                                 </li>
                                                             ))}
                                                         </ul>
@@ -723,7 +725,7 @@ function EventDetailContent() {
                                                                         <td className="py-2.5 px-2 font-bold text-white">
                                                                             {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}°`}
                                                                         </td>
-                                                                        <td className="py-2.5 px-2 text-white font-semibold"><span className="flex items-center gap-2"><PilotTeamAvatar name={r.driverName} size="xs" />{r.driverName || "-"}</span></td>
+                                                                        <td className="py-2.5 px-2 text-white font-semibold"><span className="flex items-center gap-2"><PilotTeamAvatar name={r.driverName} size="xs" />{nombreVisible(r.driverName, r.psnId) || "-"}</span></td>
                                                                         {room.results.some(r => r.psnId) && (
                                                                             <td className="py-2.5 px-2 text-gray-400 text-xs">{r.psnId || "-"}</td>
                                                                         )}

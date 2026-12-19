@@ -31,6 +31,7 @@ import { app, auth } from "../api/firebase/firebaseConfig";
 import { declarationDocId } from "../utils/carUsageCalculator";
 import { idDescargo } from "../utils/descargo";
 import { planificarDescarte } from "../utils/pilotIdentityMatcher";
+import { claveNombre } from "../utils/nombresPiloto";
 import { normalizarRedes } from "../utils/casterLinks";
 import { conflictosDeMiembros } from "../utils/teamTagMatcher";
 // Fuente única de límites por plan, compartida con functions/main.py (que
@@ -184,9 +185,10 @@ export class FirebaseService {
   static _identitiesPromise = null;
 
   // Las identidades (~70 documentos) se leían enteras en cada visita a un
-  // campeonato. Cambian muy poco: se guardan unas horas en el navegador.
-  static _CLAVE_IDENTIDADES = 'gt7:pilotIdentities:v1';
-  static _VIGENCIA_IDENTIDADES_MS = 3 * 60 * 60 * 1000;
+  // campeonato. Cambian muy poco: se guardan media hora en el
+  // navegador (con más, un cambio de nombre tardaba demasiado en verse).
+  static _CLAVE_IDENTIDADES = 'gt7:pilotIdentities:v2';
+  static _VIGENCIA_IDENTIDADES_MS = 30 * 60 * 1000;
 
   static _identidadesGuardadas() {
     try {
@@ -290,7 +292,9 @@ export class FirebaseService {
    *
    * La invariante que sostiene todo el sistema: un alias pertenece como mucho
    * a UNA identidad. Sin ella, dos fusiones podrían contradecirse y el nombre
-   * que se acabara mostrando dependería del orden de lectura.
+   * que se acabara mostrando dependería del orden de lectura. Se comparan sin
+   * mayúsculas, como al resolver los nombres: «LTR_urzais» y «LTR_uRzAis» en
+   * dos identidades distintas dejaron a un piloto fuera de la clasificación.
    *
    * @param {{id?: string, canonical: string, psnId?: string, aliases: string[], note?: string}} identity
    * @param {string} actorEmail - Queda registrado en el documento
@@ -304,15 +308,17 @@ export class FirebaseService {
     )];
     if (aliases.length === 0) throw new Error('La identidad necesita al menos un alias además del canónico');
 
+    // Contra lo que hay ahora en Firestore, no contra la copia del navegador
+    FirebaseService.invalidatePilotIdentitiesCache();
     const existentes = await FirebaseService.getPilotIdentities();
     const enConflicto = [];
     existentes.forEach(otra => {
       if (otra.id === identity.id) return;
-      const suyos = new Set([otra.canonical, ...(otra.aliases || [])]);
-      [canonical, ...aliases].forEach(n => { if (suyos.has(n)) enConflicto.push(`${n} (ya en "${otra.canonical}")`); });
+      const suyos = new Set([otra.canonical, ...(otra.aliases || [])].map(claveNombre));
+      [canonical, ...aliases].forEach(n => { if (suyos.has(claveNombre(n))) enConflicto.push(`${n} (ya en "${otra.canonical}")`); });
     });
     if (enConflicto.length) {
-      throw new Error(`Estos nombres ya pertenecen a otra identidad: ${enConflicto.join(', ')}`);
+      throw new Error(`Estos nombres ya pertenecen a otra fusión: ${enConflicto.join(', ')}. Borra esa fusión o edítala para dejarlos en una sola.`);
     }
 
     const ahora = new Date().toISOString();

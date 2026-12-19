@@ -4,6 +4,7 @@ import { FirebaseService } from '../../services/firebaseService';
 import { hoyEnEspana } from '../../utils/dateUtils';
 import { CONTINUIDAD, MOVIMIENTO, estadoContinuidad, divisionDestino } from '../../utils/newEdition';
 import { useI18n } from '../../i18n';
+import useNombrePiloto from '../common/useNombrePiloto';
 
 /**
  * «¿Continúas en esta edición?» — el veterano de una nueva edición se elige de
@@ -19,6 +20,7 @@ import { useI18n } from '../../i18n';
  */
 export default function ContinuityModal({ championship, divisions = [], continuations = {}, onClose, onSaved }) {
     const { t, locale } = useI18n();
+    const nombreVisible = useNombrePiloto(championship);
     const c = (clave, vars) => t(`formularios.continuidad.${clave}`, vars);
     const edicion = championship.edition || {};
     const plazo = edicion.continuityDeadline;
@@ -40,7 +42,7 @@ export default function ContinuityModal({ championship, divisions = [], continua
 
     const reg = veteranos.find(r => r.id === regId);
     const estado = reg ? estadoContinuidad(reg, respuestas) : null;
-    const nombre = (r) => r.gt7Id || r.name || r.psnId || t('componentes.tabla.piloto');
+    const nombre = (r) => nombreVisible(r.gt7Id, r.name, r.psnId) || t('componentes.tabla.piloto');
 
     const destino = (() => {
         if (!reg || divsOrdenadas.length === 0) return null;

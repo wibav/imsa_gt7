@@ -4,6 +4,7 @@ import Image from "next/image";
 import { EVENT_STATUSES, EVENT_CATEGORIES, raceDateTime, localRaceTime } from "../utils";
 import { resumenSalaEvento } from "../utils/roomConfig";
 import { useI18n } from "../i18n";
+import useNombrePiloto from './common/useNombrePiloto';
 
 /**
  * EventCard - Card pública para eventos únicos
@@ -15,6 +16,7 @@ import { useI18n } from "../i18n";
  */
 export default function EventCard({ event, orgName = null, onViewDetails, onRegister }) {
     const { t, lang, locale } = useI18n();
+    const nombreVisible = useNombrePiloto();
     // Formatear fecha
     const formatDate = (dateStr) => {
         if (!dateStr) return '';
@@ -266,7 +268,7 @@ export default function EventCard({ event, orgName = null, onViewDetails, onRegi
                             {event.results.slice(0, 3).map((r, i) => (
                                 <div key={i} className="text-gray-300 text-sm flex items-center gap-2">
                                     <span>{i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'}</span>
-                                    <span className="font-semibold">{r.driverName || t('eventos.tarjeta.sinNombre')}</span>
+                                    <span className="font-semibold">{nombreVisible(r.driverName, r.psnId) || t('eventos.tarjeta.sinNombre')}</span>
                                     {r.psnId && <span className="text-gray-500 text-xs">({r.psnId})</span>}
                                 </div>
                             ))}

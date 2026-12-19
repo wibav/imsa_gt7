@@ -5,6 +5,7 @@ import { FirebaseService } from '../../services/firebaseService';
 import { notifyClaimCreated } from '../../utils/telegram';
 import { getRaceTime, raceDateTime } from '../../utils/dateUtils';
 import { useI18n } from '../../i18n';
+import useNombrePiloto from '../common/useNombrePiloto';
 import { mapaSinMayusculas, claveNombre } from '../../utils/nombresPiloto';
 
 // D3.2: la pantalla anunciaba 48h mientras el código realmente aplicaba
@@ -43,6 +44,7 @@ function isClaimable(track, championship, divisions = []) {
  */
 export default function ClaimForm({ championshipId, championship, teams = [], tracks = [], divisions = [], onClose, onSubmitted }) {
     const { t } = useI18n();
+    const nombreVisible = useNombrePiloto(championship);
     const r = (clave, vars) => t(`formularios.reclamacion.${clave}`, vars);
     const [form, setForm] = useState({
         reporterName: '',
@@ -64,7 +66,9 @@ export default function ClaimForm({ championshipId, championship, teams = [], tr
     const [submitted, setSubmitted] = useState(false);
     const [errors, setErrors] = useState([]);
 
-    const allDrivers = getAllDrivers(championship, teams, tracks, divisions);
+    // Con un nombre antiguo y el nuevo en los datos, el piloto saldría dos veces
+    const allDrivers = getAllDrivers(championship, teams, tracks, divisions)
+        .filter((d, i, lista) => lista.findIndex(x => nombreVisible(x.name) === nombreVisible(d.name)) === i);
 
     // Solo carreras dentro del plazo de 48h (no se requiere que ya tengan puntos cargados)
     const claimableTracks = tracks
@@ -224,7 +228,7 @@ export default function ClaimForm({ championshipId, championship, teams = [], tr
                             >
                                 <option value="" className="bg-slate-800">{r('seleccionar')}</option>
                                 {allDrivers.map(d => (
-                                    <option key={d.name} value={d.name} className="bg-slate-800">{d.name}</option>
+                                    <option key={d.name} value={d.name} className="bg-slate-800">{nombreVisible(d.name)}</option>
                                 ))}
                             </select>
                         </div>
@@ -249,7 +253,7 @@ export default function ClaimForm({ championshipId, championship, teams = [], tr
                                 <div className="flex flex-wrap gap-2 mb-2">
                                     {form.accusedNames.map(name => (
                                         <span key={name} className="flex items-center gap-1 bg-red-500/20 border border-red-500/30 text-red-300 text-xs px-2 py-1 rounded-full">
-                                            {name}
+                                            {nombreVisible(name)}
                                             <button type="button" onClick={() => handleRemoveAccused(name)}
                                                 className="hover:text-white ml-0.5 leading-none">×</button>
                                         </span>
@@ -266,7 +270,7 @@ export default function ClaimForm({ championshipId, championship, teams = [], tr
                                     {allDrivers
                                         .filter(d => d.name !== form.reporterName && !form.accusedNames.includes(d.name))
                                         .map(d => (
-                                            <option key={d.name} value={d.name} className="bg-slate-800">{d.name}</option>
+                                            <option key={d.name} value={d.name} className="bg-slate-800">{nombreVisible(d.name)}</option>
                                         ))}
                                 </select>
                             </div>

@@ -112,17 +112,17 @@ function extrasDeCarrera(resultado, canon) {
 }
 
 /** Línea «Clasificación: 1º … · ⚡ Vuelta rápida: …» bajo el título de cada división. */
-function ExtrasCarrera({ extras }) {
+function ExtrasCarrera({ extras, nombreVisible }) {
     const { t } = useI18n();
     if (!extras.hayAlgo) return null;
     const { top3, qualyPts, flDriver, flPts } = extras;
     const puestos = [['first', 1], ['second', 2], ['third', 3]]
         .filter(([clave]) => top3[clave])
-        .map(([clave, pos]) => `${t('campeonato.ordinal', { pos })} ${top3[clave]}${qualyPts[top3[clave]] ? ` (+${qualyPts[top3[clave]]})` : ''}`);
+        .map(([clave, pos]) => `${t('campeonato.ordinal', { pos })} ${nombreVisible(top3[clave])}${qualyPts[top3[clave]] ? ` (+${qualyPts[top3[clave]]})` : ''}`);
     return (
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
             {puestos.length > 0 && <span>⏱️ {t('campeonato.clasificacionQualy')}: <span className="text-gray-200">{puestos.join(' · ')}</span></span>}
-            {flDriver && <span>⚡ {t('campeonato.vueltaRapida')}: <span className="text-gray-200">{flDriver}{flPts ? ` (+${flPts})` : ''}</span></span>}
+            {flDriver && <span>⚡ {t('campeonato.vueltaRapida')}: <span className="text-gray-200">{nombreVisible(flDriver)}{flPts ? ` (+${flPts})` : ''}</span></span>}
         </div>
     );
 }
@@ -318,8 +318,16 @@ export default function ChampionshipDetailPage() {
     // todas las listas coteen igual (y cubre también pilotos de equipo, que
     // el mapeo anterior aquí se saltaba).
     const driverGt7Map = buildGt7IdMap(championship, pilotIdentities);
+    // Fusiones confirmadas a mano (ver abajo: con estas se consolidan los datos)
+    const mapaFusiones = ampliarConInscripciones(applyPilotIdentities({}, pilotIdentities), championship?.registrations);
+    // Nombre que se muestra: el de la fusión aunque lo guardado sea el antiguo.
+    // Toda lista de esta página pasa por aquí, igual que la clasificación.
+    const nombreVisible = (...nombres) => {
+        const hay = nombres.filter(Boolean);
+        return hay.map(n => mapaFusiones[n]).find(Boolean) || hay.map(n => driverGt7Map[n]).find(Boolean) || hay[0] || '';
+    };
     // Nombre canónico para cruzar posiciones con qualy/vuelta rápida.
-    const canonPiloto = (n) => String(driverGt7Map[n] || n || '').trim().toLowerCase();
+    const canonPiloto = (n) => nombreVisible(n).trim().toLowerCase();
 
     // Los datos se consolidan ANTES de calcular la clasificación: un piloto que
     // cambió de nombre a mitad de temporada tenía dos filas con los puntos
@@ -330,7 +338,6 @@ export default function ChampionshipDetailPage() {
     // consolidar por esos cambiaría clasificaciones ya publicadas sin decisión
     // de nadie. La excepción es la inscripción de un piloto ya fusionado a mano:
     // sus otros nombres van al mismo canónico (ver ampliarConInscripciones).
-    const mapaFusiones = ampliarConInscripciones(applyPilotIdentities({}, pilotIdentities), championship?.registrations);
     const championshipFusionado = aplicarIdentidadesACampeonato(championship, mapaFusiones);
     const teamsFusionados = aplicarIdentidadesAEquipos(teams, mapaFusiones);
     const tracksFusionados = aplicarIdentidadesAPistas(tracks, mapaFusiones);
@@ -1048,24 +1055,11 @@ export default function ChampionshipDetailPage() {
                             const approvedRegistrations = (championship.registrations || [])
                                 .filter(r => inscripcionCuenta(r, championship));
                             const totalAssigned = divisions.reduce((sum, d) => sum + (d.drivers || []).length, 0);
-                            const allAssignedDrivers = new Set(divisions.flatMap(d => d.drivers || []));
-                            // `division.drivers[]` guarda un solo string por piloto, con prioridad
-                            // r.name || r.psnId || r.gt7Id (ver DivisionsTab.js) — puede ser el PSN ID
-                            // crudo. Este mapa resuelve cualquiera de los 3 identificadores al GT7 ID
-                            // canónico, mismo criterio que standingsCalculator.js (registrationAliases).
-                            const gt7IdByAnyId = {};
-                            (championship.registrations || []).forEach(r => {
-                                if (!r.gt7Id) return;
-                                if (r.name) gt7IdByAnyId[r.name] = r.gt7Id;
-                                if (r.psnId) gt7IdByAnyId[r.psnId] = r.gt7Id;
-                                gt7IdByAnyId[r.gt7Id] = r.gt7Id;
-                            });
+                            const allAssignedDrivers = new Set(divisions.flatMap(d => d.drivers || []).map(canonPiloto));
                             // Un piloto está asignado si CUALQUIERA de sus identificadores aparece en alguna división
                             // (DivisionsTab guarda la clave con prioridad r.name || r.psnId || r.gt7Id)
                             const unassigned = approvedRegistrations.filter(r =>
-                                !allAssignedDrivers.has(r.name) &&
-                                !allAssignedDrivers.has(r.psnId) &&
-                                !allAssignedDrivers.has(r.gt7Id)
+                                ![r.name, r.psnId, r.gt7Id].some(n => n && allAssignedDrivers.has(canonPiloto(n)))
                             );
 
                             return (
@@ -1203,8 +1197,8 @@ export default function ChampionshipDetailPage() {
                                                                             >
                                                                                 {idx + 1}
                                                                             </span>
-                                                                            <PilotTeamAvatar name={gt7IdByAnyId[driver] || driver} aliases={[driver]} />
-                                                                            <span className="text-white text-sm font-medium">{gt7IdByAnyId[driver] || driver}</span>
+                                                                            <PilotTeamAvatar name={nombreVisible(driver)} aliases={[driver]} />
+                                                                            <span className="text-white text-sm font-medium">{nombreVisible(driver)}</span>
                                                                         </li>
                                                                     ))}
                                                                 </ul>
@@ -1237,7 +1231,7 @@ export default function ChampionshipDetailPage() {
                                                         {unassigned.map((r, idx) => (
                                                             <tr key={r.id || idx} className="hover:bg-white/5">
                                                                 <td className="py-2 pr-4 text-gray-500 font-mono text-xs">{idx + 1}</td>
-                                                                <td className="py-2 pr-4 text-white font-medium"><span className="flex items-center gap-2"><PilotTeamAvatar name={r.gt7Id || r.name} aliases={[r.psnId, r.name].filter(Boolean)} size="xs" />{r.gt7Id || r.name || '—'}</span></td>
+                                                                <td className="py-2 pr-4 text-white font-medium"><span className="flex items-center gap-2"><PilotTeamAvatar name={r.gt7Id || r.name} aliases={[r.psnId, r.name].filter(Boolean)} size="xs" />{nombreVisible(r.gt7Id, r.name, r.psnId) || '—'}</span></td>
                                                                 <td className="py-2 pr-4 text-gray-300">{r.psnId || '—'}</td>
                                                                 <td className="py-2">
                                                                     <span className="text-yellow-400 text-xs bg-yellow-500/10 px-2 py-0.5 rounded-full">⏳ {t('campeonato.salas.sinSala')}</span>
@@ -1313,7 +1307,7 @@ export default function ChampionshipDetailPage() {
                                                                                             {lista.length === 0 ? <p className="text-gray-500">{t('campeonato.salas.ninguno')}</p> : lista.map(m => (
                                                                                                 <p key={m.driver} className="text-gray-300 flex items-center gap-2 py-0.5">
                                                                                                     <PilotTeamAvatar name={m.driver} size="xs" />
-                                                                                                    <span className="text-white">{m.driver}</span>
+                                                                                                    <span className="text-white">{nombreVisible(m.driver)}</span>
                                                                                                     <span className="text-gray-400">{nombreSala(m.fromId)} → {nombreSala(m.toId)}</span>
                                                                                                 </p>
                                                                                             ))}
@@ -1379,7 +1373,7 @@ export default function ChampionshipDetailPage() {
                                                     <BotonCopiarPreQualy
                                                         className="ml-auto"
                                                         texto={() => {
-                                                            const nombre = (r) => pqRegMap[r.driverName]?.gt7Id || r.gt7Id || r.driverName;
+                                                            const nombre = (r) => nombreVisible(pqRegMap[r.driverName]?.gt7Id, r.gt7Id, r.driverName);
                                                             return textoPreQualyWhatsApp({
                                                                 campeonato: championship.name,
                                                                 circuito: pq.track,
@@ -1403,7 +1397,7 @@ export default function ChampionshipDetailPage() {
                                                     <tbody className="divide-y divide-white/5">
                                                         {classified.map((r, idx) => {
                                                             const info = pqRegMap[r.driverName] || {};
-                                                            const gt7Id = info.gt7Id || r.gt7Id || r.driverName;
+                                                            const gt7Id = nombreVisible(info.gt7Id, r.gt7Id, r.driverName);
                                                             const psnId = info.psnId || '—';
                                                             return (
                                                                 <tr key={idx} className={`hover:bg-white/5 transition-colors ${idx < 3 ? 'bg-yellow-500/5' : ''}`}>
@@ -1436,7 +1430,7 @@ export default function ChampionshipDetailPage() {
                                                     <div className="divide-y divide-white/5">
                                                         {notClassified.map((r, idx) => {
                                                             const info = pqRegMap[r.driverName] || {};
-                                                            const gt7Id = info.gt7Id || r.gt7Id || r.driverName;
+                                                            const gt7Id = nombreVisible(info.gt7Id, r.gt7Id, r.driverName);
                                                             const psnId = info.psnId || '—';
                                                             return (
                                                                 <div key={idx} className="px-5 py-3 flex items-center justify-between gap-4">
@@ -1500,7 +1494,7 @@ export default function ChampionshipDetailPage() {
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div>
                                                             <div className="flex items-center gap-2 flex-wrap mb-1">
-                                                                <span className="text-white font-bold">{penalty.driverName}</span>
+                                                                <span className="text-white font-bold">{nombreVisible(penalty.driverName)}</span>
                                                                 <span className={`text-xs px-2 py-0.5 rounded ${severityConfig.bg} ${severityConfig.color}`}>
                                                                     {t(`sanciones.gravedad.${penalty.severity in SEVERITY_CONFIG ? penalty.severity : 'minor'}`)}
                                                                 </span>
@@ -1554,7 +1548,7 @@ export default function ChampionshipDetailPage() {
                                                                         : t('campeonato.reclamacion.plazoCerrado')}
                                                                 </span>
                                                                 <span className="text-white font-bold text-sm">
-                                                                    {claim.reporterName} → {(claim.accusedNames?.length > 0 ? claim.accusedNames : [claim.accusedName]).join(', ')}
+                                                                    {nombreVisible(claim.reporterName)} → {(claim.accusedNames?.length > 0 ? claim.accusedNames : [claim.accusedName]).map(n => nombreVisible(n)).join(', ')}
                                                                 </span>
                                                             </div>
                                                             {claim.trackName && (
@@ -1567,7 +1561,7 @@ export default function ChampionshipDetailPage() {
                                                             <EnlacesVideo urls={claim.evidence} />
                                                             <ListaDescargos descargos={descargosDe(claim, defenses)} t={t} />
                                                             {!plazo.abierto && faltan.length > 0 && descargosDe(claim, defenses).length > 0 && (
-                                                                <p className="text-gray-500 text-xs mt-2">{t('campeonato.reclamacion.sinDescargo', { nombres: faltan.join(', ') })}</p>
+                                                                <p className="text-gray-500 text-xs mt-2">{t('campeonato.reclamacion.sinDescargo', { nombres: faltan.map(n => nombreVisible(n)).join(', ') })}</p>
                                                             )}
                                                             {plazo.abierto && faltan.length > 0 && (
                                                                 <button
@@ -1630,7 +1624,7 @@ export default function ChampionshipDetailPage() {
                                                                                 {t(`campeonato.reclamacion.estado.${claim.status}`)}
                                                                             </span>
                                                                             <span className="text-white font-bold text-sm">
-                                                                                {claim.reporterName} → {(claim.accusedNames?.length > 0 ? claim.accusedNames : [claim.accusedName]).join(', ')}
+                                                                                {nombreVisible(claim.reporterName)} → {(claim.accusedNames?.length > 0 ? claim.accusedNames : [claim.accusedName]).map(n => nombreVisible(n)).join(', ')}
                                                                             </span>
                                                                         </div>
                                                                         {claim.trackName && (
@@ -1659,7 +1653,7 @@ export default function ChampionshipDetailPage() {
                                                                                 {claimAppeals.map(appeal => (
                                                                                     <div key={appeal.id} className="text-xs">
                                                                                         <div className="text-purple-300 font-semibold">
-                                                                                            ⚖️ {t('campeonato.reclamacion.alegacionDe', { nombre: appeal.appellantName })} — {t(`campeonato.reclamacion.estadoAlegacion.${appeal.status}`)}
+                                                                                            ⚖️ {t('campeonato.reclamacion.alegacionDe', { nombre: nombreVisible(appeal.appellantName) })} — {t(`campeonato.reclamacion.estadoAlegacion.${appeal.status}`)}
                                                                                         </div>
                                                                                         <div className="text-gray-400">{appeal.reason}</div>
                                                                                         {appeal.resolution && (
@@ -2014,7 +2008,7 @@ export default function ChampionshipDetailPage() {
                                                                             <div key={r.id} className="border-t border-white/10 pt-2">
                                                                                 <p className="text-white text-sm font-medium flex items-center gap-2 flex-wrap">
                                                                                     <PilotTeamAvatar name={r.gt7Id || r.psnId || r.name} aliases={[r.psnId, r.name].filter(Boolean)} size="xs" />
-                                                                                    {r.gt7Id || r.psnId || r.name}
+                                                                                    {nombreVisible(r.gt7Id, r.psnId, r.name)}
                                                                                     {r.teamName && <span className="text-gray-400 font-normal"> — {r.teamName}</span>}
                                                                                 </p>
                                                                                 <div className="flex flex-wrap gap-1 mt-1">
@@ -2057,14 +2051,14 @@ export default function ChampionshipDetailPage() {
                                                         </div>
                                                         <div className="space-y-2">
                                                             {eligible.map((r, idx) => {
-                                                                const divAssigned = divisions.find(d => (d.drivers || []).includes(r.name));
+                                                                const divAssigned = divisions.find(d => (d.drivers || []).some(n => canonPiloto(n) === canonPiloto(r.gt7Id || r.psnId || r.name)));
                                                                 return (
                                                                     <div key={r.id || idx} className="flex items-center gap-3 bg-white/5 hover:bg-white/8 rounded-lg px-3 py-2.5 transition-colors">
                                                                         <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white bg-purple-600/50 flex-shrink-0">
                                                                             {idx + 1}
                                                                         </span>
                                                                         <div className="flex-1 min-w-0">
-                                                                            <span className="text-white font-medium text-sm inline-flex items-center gap-2 align-middle"><PilotTeamAvatar name={r.gt7Id} aliases={[r.psnId, r.name].filter(Boolean)} size="xs" />{r.gt7Id}</span>
+                                                                            <span className="text-white font-medium text-sm inline-flex items-center gap-2 align-middle"><PilotTeamAvatar name={r.gt7Id} aliases={[r.psnId, r.name].filter(Boolean)} size="xs" />{nombreVisible(r.gt7Id, r.psnId, r.name)}</span>
                                                                             {r.psnId && <span className="text-gray-500 text-xs ml-2">{r.psnId}</span>}
                                                                         </div>
                                                                         {divAssigned ? (
@@ -2559,7 +2553,7 @@ export default function ChampionshipDetailPage() {
                                                                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: divColor }} />
                                                                     {div.name}
                                                                 </div>
-                                                                <ExtrasCarrera extras={extras} />
+                                                                <ExtrasCarrera extras={extras} nombreVisible={nombreVisible} />
                                                                 <NotaSancionesCarrera cambios={divResult.sancionesAplicadas} />
                                                                 <div className="space-y-1">
                                                                     {entries.map(([driverName, position], idx) => {
@@ -2573,10 +2567,10 @@ export default function ChampionshipDetailPage() {
                                                                             <div key={driverName} className={`flex items-center gap-2 text-sm px-3 py-2 rounded-lg ${colors.bg}`}>
                                                                                 <span className="text-gray-400 w-6 text-right font-mono text-xs flex-shrink-0">{abandono ? <span className="text-red-400 font-bold">{String(position).toUpperCase()}</span> : `${position}°`}</span>
                                                                                 <span className="text-gray-300 flex-1 min-w-0 flex items-center">
-                                                                                    <span className="truncate">{medal && <span className="mr-1">{medal}</span>}{driverName}</span>
+                                                                                    <span className="truncate">{medal && <span className="mr-1">{medal}</span>}{nombreVisible(driverName)}</span>
                                                                                     <ExtrasPiloto extra={extra} />
                                                                                 </span>
-                                                                                {suplentes[driverName] && <span className="text-[11px] text-purple-300 flex-shrink-0">{t('campeonato.suplente', { nombre: suplentes[driverName] })}</span>}
+                                                                                {suplentes[driverName] && <span className="text-[11px] text-purple-300 flex-shrink-0">{t('campeonato.suplente', { nombre: nombreVisible(suplentes[driverName]) })}</span>}
                                                                                 {pts != null && (
                                                                                     <span className={`font-bold text-xs flex-shrink-0 ${colors.text}`}>
                                                                                         {sumados > 0 && <span className="text-gray-500 font-normal mr-1">{pts}+{sumados}=</span>}
@@ -2596,7 +2590,7 @@ export default function ChampionshipDetailPage() {
                                             const suplentes = suplentesDeBloque(trackVista.results, championship);
                                             return (
                                             <div className="space-y-1">
-                                                <ExtrasCarrera extras={extras} />
+                                                <ExtrasCarrera extras={extras} nombreVisible={nombreVisible} />
                                                 <NotaSancionesCarrera cambios={trackVista.results.sancionesAplicadas} />
                                                 {ordenarPosiciones(Object.entries(trackVista.results.racePositions))
                                                     .map(([driverName, position], idx) => {
@@ -2610,10 +2604,10 @@ export default function ChampionshipDetailPage() {
                                                             <div key={driverName} className={`flex items-center gap-2 text-sm px-3 py-2 rounded-lg ${colors.bg}`}>
                                                                 <span className="text-gray-400 w-6 text-right font-mono text-xs flex-shrink-0">{abandono ? <span className="text-red-400 font-bold">{String(position).toUpperCase()}</span> : `${position}°`}</span>
                                                                 <span className="text-gray-300 flex-1 min-w-0 flex items-center">
-                                                                    <span className="truncate">{medal && <span className="mr-1">{medal}</span>}{driverName}</span>
+                                                                    <span className="truncate">{medal && <span className="mr-1">{medal}</span>}{nombreVisible(driverName)}</span>
                                                                     <ExtrasPiloto extra={extra} />
                                                                 </span>
-                                                                {suplentes[driverName] && <span className="text-[11px] text-purple-300 flex-shrink-0">{t('campeonato.suplente', { nombre: suplentes[driverName] })}</span>}
+                                                                {suplentes[driverName] && <span className="text-[11px] text-purple-300 flex-shrink-0">{t('campeonato.suplente', { nombre: nombreVisible(suplentes[driverName]) })}</span>}
                                                                 {pts != null && (
                                                                     <span className={`font-bold text-xs flex-shrink-0 ${colors.text}`}>
                                                                         {sumados > 0 && <span className="text-gray-500 font-normal mr-1">{pts}+{sumados}=</span>}
@@ -2636,7 +2630,7 @@ export default function ChampionshipDetailPage() {
                                                         const medal = getPositionMedal(idx);
                                                         return (
                                                             <div key={driverName} className={`flex justify-between items-center text-sm px-3 py-2 rounded-lg ${colors.bg}`}>
-                                                                <span className="text-gray-300 truncate">{medal && <span className="mr-1">{medal}</span>}{driverName}</span>
+                                                                <span className="text-gray-300 truncate">{medal && <span className="mr-1">{medal}</span>}{nombreVisible(driverName)}</span>
                                                                 <span className={`font-bold ml-2 ${colors.text}`}>{pts}</span>
                                                             </div>
                                                         );

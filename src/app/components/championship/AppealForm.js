@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FirebaseService } from '../../services/firebaseService';
 import { notifyAppealCreated } from '../../utils/telegram';
 import { useI18n } from '../../i18n';
+import useNombrePiloto from '../common/useNombrePiloto';
 
 const REASON_MIN = 10;
 const REASON_MAX = 4000;
@@ -43,6 +44,7 @@ export function getEligibleAppellants(claim) {
  */
 export default function AppealForm({ championshipId, championship, claim, existingAppeals = [], appealWindowHours, onClose, onSubmitted }) {
     const { t, locale } = useI18n();
+    const nombreVisible = useNombrePiloto(championship);
     const al = (clave, vars) => t(`formularios.alegacion.${clave}`, vars);
     const eligible = getEligibleAppellants(claim);
     const windowStatus = getAppealWindowStatus(claim, appealWindowHours);
@@ -179,7 +181,7 @@ export default function AppealForm({ championshipId, championship, claim, existi
                                 className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-white text-sm"
                             >
                                 {eligible.map(name => (
-                                    <option key={name} value={name} className="bg-slate-800">{name}</option>
+                                    <option key={name} value={name} className="bg-slate-800">{nombreVisible(name)}</option>
                                 ))}
                             </select>
                             {alreadyAppealed && (

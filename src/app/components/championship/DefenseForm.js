@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FirebaseService } from '../../services/firebaseService';
 import { notifyDefenseCreated } from '../../utils/telegram';
 import { useI18n } from '../../i18n';
+import useNombrePiloto from '../common/useNombrePiloto';
 import {
     PLAZO_DESCARGO_HORAS, DESCARGO_MIN, DESCARGO_MAX, plazoDescargo, acusadosSinDescargo,
 } from '../../utils/descargo';
@@ -15,6 +16,7 @@ import {
  */
 export default function DefenseForm({ championshipId, championship, claim, defenses = [], onClose, onSubmitted }) {
     const { t, locale } = useI18n();
+    const nombreVisible = useNombrePiloto(championship);
     const de = (clave, vars) => t(`formularios.descargo.${clave}`, vars);
     const plazo = plazoDescargo(claim);
     const pendientes = acusadosSinDescargo(claim, defenses);
@@ -129,7 +131,7 @@ export default function DefenseForm({ championshipId, championship, claim, defen
                         )}
 
                         <div className="bg-white/5 border border-white/10 rounded-lg p-3 text-sm">
-                            <p className="text-white font-semibold">{claim.reporterName} → {(claim.accusedNames?.length ? claim.accusedNames : [claim.accusedName]).join(', ')}</p>
+                            <p className="text-white font-semibold">{nombreVisible(claim.reporterName)} → {(claim.accusedNames?.length ? claim.accusedNames : [claim.accusedName]).map(n => nombreVisible(n)).join(', ')}</p>
                             {claim.trackName && <p className="text-gray-400 text-xs mt-0.5">🏁 R{claim.round} - {claim.trackName}{claim.lap && ` • ${t('campeonato.vuelta', { n: claim.lap })}`}</p>}
                             <p className="text-gray-300 text-xs mt-1">{claim.description}</p>
                         </div>
@@ -143,7 +145,7 @@ export default function DefenseForm({ championshipId, championship, claim, defen
                                 className="w-full bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-white text-sm"
                             >
                                 {pendientes.map(name => (
-                                    <option key={name} value={name} className="bg-slate-800">{name}</option>
+                                    <option key={name} value={name} className="bg-slate-800">{nombreVisible(name)}</option>
                                 ))}
                             </select>
                         </div>

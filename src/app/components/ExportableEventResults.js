@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { PilotTeamTagExport } from "./common/PilotTeamAvatar";
 import { useI18n } from "../i18n";
+import useNombrePiloto from './common/useNombrePiloto';
 
 /**
  * Componente exportable de resultados de evento como imagen PNG.
@@ -13,6 +14,7 @@ import { useI18n } from "../i18n";
  */
 export default function ExportableEventResults({ event }) {
     const { t, locale } = useI18n();
+    const nombreVisible = useNombrePiloto();
     const exportRef = useRef(null);
     const [exporting, setExporting] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
@@ -182,7 +184,7 @@ export default function ExportableEventResults({ event }) {
                                                                 {positionDisplay(idx)}
                                                             </td>
                                                             <td style={{ padding: '6px 10px', fontSize: '13px', color: 'white', fontWeight: '600' }}>
-                                                                <PilotTeamTagExport name={r.driverName} />{r.driverName || '-'}
+                                                                <PilotTeamTagExport name={r.driverName} />{nombreVisible(r.driverName, r.psnId) || '-'}
                                                             </td>
                                                             <td style={{ padding: '6px 10px', textAlign: 'center', fontSize: '12px' }}>
                                                                 {r.fastestLap && <span style={{ marginRight: '2px' }}>⚡</span>}
@@ -239,7 +241,7 @@ export default function ExportableEventResults({ event }) {
                                                                             {positionDisplay(idx)}
                                                                         </td>
                                                                         <td style={{ padding: '4px 8px', fontSize: '11px', color: 'white', fontWeight: '600' }}>
-                                                                            <PilotTeamTagExport name={r.driverName} />{r.driverName || '-'}
+                                                                            <PilotTeamTagExport name={r.driverName} />{nombreVisible(r.driverName, r.psnId) || '-'}
                                                                         </td>
                                                                         <td style={{ padding: '4px 8px', textAlign: 'center', fontSize: '11px' }}>
                                                                             {r.fastestLap && <span>⚡</span>}

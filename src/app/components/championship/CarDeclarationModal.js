@@ -7,6 +7,7 @@ import { getAllowedCars, getExcludedCars, resumenLimitadores } from '../../utils
 import { hoyEnEspana } from '../../utils/dateUtils';
 import { resumenBop, textoBop } from '../../utils/carSpecs';
 import { useI18n } from '../../i18n';
+import useNombrePiloto from '../common/useNombrePiloto';
 
 /**
  * Modal público para que un piloto inscrito declare sus autos para el campeonato.
@@ -31,6 +32,7 @@ import { useI18n } from '../../i18n';
  */
 export default function CarDeclarationModal({ championship, registration, registrations = [], onClose, onSuccess, adminOverride = false }) {
     const { t, lang, locale } = useI18n();
+    const nombreVisible = useNombrePiloto(championship);
     const d = (clave, vars) => t(`formularios.declaracion.${clave}`, vars);
     const cat = championship.carUsageTracking || {};
     const maxCars = cat.maxCarsPerDriver ?? 3;
@@ -251,7 +253,7 @@ export default function CarDeclarationModal({ championship, registration, regist
         guardar(lista);
     };
 
-    const driverLabel = (r) => r.gt7Id || r.psnId || r.name || t('componentes.tabla.piloto');
+    const driverLabel = (r) => nombreVisible(r.gt7Id, r.psnId, r.name) || t('componentes.tabla.piloto');
 
     return (
         <ModalPortal><div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
