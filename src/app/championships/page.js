@@ -1559,7 +1559,7 @@ export default function ChampionshipDetailPage() {
                                                             )}
                                                             <p className="text-gray-300 text-sm">{claim.description}</p>
                                                             <EnlacesVideo urls={claim.evidence} />
-                                                            <ListaDescargos descargos={descargosDe(claim, defenses)} t={t} />
+                                                            <ListaDescargos descargos={descargosDe(claim, defenses)} t={t} nombreVisible={nombreVisible} />
                                                             {!plazo.abierto && faltan.length > 0 && descargosDe(claim, defenses).length > 0 && (
                                                                 <p className="text-gray-500 text-xs mt-2">{t('campeonato.reclamacion.sinDescargo', { nombres: faltan.map(n => nombreVisible(n)).join(', ') })}</p>
                                                             )}
@@ -1634,7 +1634,7 @@ export default function ChampionshipDetailPage() {
                                                                             </div>
                                                                         )}
                                                                         <p className="text-gray-300 text-sm">{claim.description}</p>
-                                                                        <ListaDescargos descargos={descargosDe(claim, defenses)} t={t} />
+                                                                        <ListaDescargos descargos={descargosDe(claim, defenses)} t={t} nombreVisible={nombreVisible} />
                                                                         {claim.resolution && (
                                                                             <div className={`mt-2 p-2 rounded text-xs ${isRejectedLike(claim.status) ? 'bg-red-500/10 text-red-200' : 'bg-green-500/10 text-green-200'}`}>
                                                                                 💬 <strong>{t('campeonato.reclamacion.resolucion')}:</strong> {claim.resolution}
@@ -2554,7 +2554,7 @@ export default function ChampionshipDetailPage() {
                                                                     {div.name}
                                                                 </div>
                                                                 <ExtrasCarrera extras={extras} nombreVisible={nombreVisible} />
-                                                                <NotaSancionesCarrera cambios={divResult.sancionesAplicadas} />
+                                                                <NotaSancionesCarrera cambios={divResult.sancionesAplicadas} nombreVisible={nombreVisible} />
                                                                 <div className="space-y-1">
                                                                     {entries.map(([driverName, position], idx) => {
                                                                         const pts = divResult.racePoints?.[driverName];
@@ -2591,7 +2591,7 @@ export default function ChampionshipDetailPage() {
                                             return (
                                             <div className="space-y-1">
                                                 <ExtrasCarrera extras={extras} nombreVisible={nombreVisible} />
-                                                <NotaSancionesCarrera cambios={trackVista.results.sancionesAplicadas} />
+                                                <NotaSancionesCarrera cambios={trackVista.results.sancionesAplicadas} nombreVisible={nombreVisible} />
                                                 {ordenarPosiciones(Object.entries(trackVista.results.racePositions))
                                                     .map(([driverName, position], idx) => {
                                                         const pts = trackVista.results.racePoints?.[driverName];
@@ -2659,7 +2659,7 @@ export default function ChampionshipDetailPage() {
 
 
 /** «⚖️ Resultado corregido por sanciones»: quién bajó puestos o fue descalificado. */
-function NotaSancionesCarrera({ cambios }) {
+function NotaSancionesCarrera({ cambios, nombreVisible }) {
     const { t } = useI18n();
     if (!cambios || cambios.length === 0) return null;
     return (
@@ -2667,7 +2667,7 @@ function NotaSancionesCarrera({ cambios }) {
             <p className="font-semibold">⚖️ {t('campeonato.corregidoSanciones')}</p>
             {cambios.map((c, i) => (
                 <p key={i}>
-                    {c.piloto}: {c.tipo === 'disqualification'
+                    {nombreVisible(c.piloto)}: {c.tipo === 'disqualification'
                         ? <>{t('campeonato.descalificado')}{c.de ? ` (${t('campeonato.llego', { pos: c.de })})` : ''}</>
                         : <>{t('campeonato.pierdePosiciones', { n: c.puestos, de: c.de, a: c.a })}</>}
                     <span className="text-red-300/70"> · {c.sancion}</span>
@@ -2697,13 +2697,13 @@ function EnlacesVideo({ urls }) {
 }
 
 /** Descargos de los acusados (6.6.3), publicados junto a la reclamación. */
-function ListaDescargos({ descargos, t }) {
+function ListaDescargos({ descargos, t, nombreVisible }) {
     if (!descargos?.length) return null;
     return (
         <div className="mt-3 pl-3 border-l-2 border-sky-500/40 space-y-2">
             {descargos.map(d => (
                 <div key={d.id} className="text-xs">
-                    <div className="text-sky-300 font-semibold">🛡️ {t('campeonato.reclamacion.descargoDe', { nombre: d.accusedName })}</div>
+                    <div className="text-sky-300 font-semibold">🛡️ {t('campeonato.reclamacion.descargoDe', { nombre: nombreVisible(d.accusedName) })}</div>
                     <div className="text-gray-300 whitespace-pre-line">{d.text}</div>
                     <EnlacesVideo urls={d.evidence} />
                 </div>

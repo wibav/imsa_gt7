@@ -105,9 +105,37 @@ function tryInitFirestore() {
 
 // ── Carga de datos ───────────────────────────────────────────────────────────
 
+/**
+ * Campeonato con las fusiones de /pilotsAdmin aplicadas, con los mismos
+ * módulos que la web: si no, los buscadores leerían los nombres antiguos.
+ * Son ESM, de ahí el import dinámico. Si algo falla, quedan los guardados.
+ */
+async function cargarFusiones(db) {
+    try {
+        const [{ applyPilotIdentities }, apply] = await Promise.all([
+            import('../src/app/utils/championshipUtils.js'),
+            import('../src/app/utils/pilotIdentityApply.js'),
+        ]);
+        const snap = await db.collection('pilotIdentities').get();
+        const base = applyPilotIdentities({}, snap.docs.map(d => d.data()));
+        return (champ) => {
+            const mapa = apply.ampliarConInscripciones(base, champ.registrations);
+            return {
+                ...apply.aplicarIdentidadesACampeonato(champ, mapa),
+                teams: apply.aplicarIdentidadesAEquipos(champ.teams, mapa),
+                tracks: apply.aplicarIdentidadesAPistas(champ.tracks, mapa),
+            };
+        };
+    } catch (err) {
+        console.warn('[prerender] Sin fusiones de pilotos:', err.message);
+        return (champ) => champ;
+    }
+}
+
 async function loadChampionships(db) {
     const snap = await db.collection('championships').get();
     const championships = [];
+    const conNombresFusionados = await cargarFusiones(db);
 
     for (const doc of snap.docs) {
         const data = doc.data();
@@ -120,13 +148,13 @@ async function loadChampionships(db) {
             db.collection('championships').doc(doc.id).collection('events').get(),
         ]);
 
-        championships.push({
+        championships.push(conNombresFusionados({
             id: doc.id,
             ...data,
             teams: teamsSnap.docs.map(d => ({ id: d.id, ...d.data() })),
             tracks: tracksSnap.docs.map(d => ({ id: d.id, ...d.data() })),
             events: eventsSnap.docs.map(d => ({ id: d.id, ...d.data() })),
-        });
+        }));
     }
     return championships;
 }

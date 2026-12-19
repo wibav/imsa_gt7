@@ -31,7 +31,7 @@ import { app, auth } from "../api/firebase/firebaseConfig";
 import { declarationDocId } from "../utils/carUsageCalculator";
 import { idDescargo } from "../utils/descargo";
 import { planificarDescarte } from "../utils/pilotIdentityMatcher";
-import { claveNombre } from "../utils/nombresPiloto";
+import { claveInscripcion, claveNombre } from "../utils/nombresPiloto";
 import { normalizarRedes } from "../utils/casterLinks";
 import { conflictosDeMiembros } from "../utils/teamTagMatcher";
 // Fuente única de límites por plan, compartida con functions/main.py (que
@@ -1820,23 +1820,23 @@ export class FirebaseService {
         const existingGt7Ids = new Set(
           existing.flatMap(r =>
             Array.isArray(r.drivers)
-              ? r.drivers.map(d => d.gt7Id?.toLowerCase()).filter(Boolean)
-              : [r.gt7Id?.toLowerCase()].filter(Boolean)
+              ? r.drivers.map(d => claveInscripcion(d.gt7Id)).filter(Boolean)
+              : [claveInscripcion(r.gt7Id)].filter(Boolean)
           )
         );
         for (const driver of data.drivers) {
-          const dId = driver.gt7Id?.trim().toLowerCase();
+          const dId = claveInscripcion(driver.gt7Id);
           if (dId && existingGt7Ids.has(dId)) {
             throw new Error(`El piloto "${driver.gt7Id}" ya tiene una inscripción en este campeonato`);
           }
         }
       } else {
         // Duplicado (mismo gt7Id o psnId)
-        const gt7Id = data.gt7Id?.trim().toLowerCase();
-        const psnId = data.psnId?.trim().toLowerCase();
+        const gt7Id = claveInscripcion(data.gt7Id);
+        const psnId = claveInscripcion(data.psnId);
         const duplicada = existing.find(r =>
-          (gt7Id && r.gt7Id?.toLowerCase() === gt7Id) ||
-          (psnId && r.psnId?.toLowerCase() === psnId)
+          (gt7Id && claveInscripcion(r.gt7Id) === gt7Id) ||
+          (psnId && claveInscripcion(r.psnId) === psnId)
         );
         // Un veterano de la edición anterior ya está inscrito: lo que tiene
         // que hacer es confirmar su continuidad, no inscribirse de nuevo.
@@ -1922,7 +1922,7 @@ export class FirebaseService {
     if (!gt7Id) throw new Error('Falta el GT7 ID');
     const existentes = champ.registrations || [];
     const repetido = existentes.find(r =>
-      [r.gt7Id, r.psnId, r.name].some(v => v && (v.toLowerCase() === gt7Id.toLowerCase() || (psnId && v.toLowerCase() === psnId.toLowerCase())))
+      [r.gt7Id, r.psnId, r.name].some(v => v && [gt7Id, psnId].some(n => n && claveInscripcion(v) === claveInscripcion(n)))
     );
     if (repetido) throw new Error(`Ya existe una inscripción de ${repetido.gt7Id || repetido.psnId} (${repetido.status})`);
 

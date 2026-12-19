@@ -15,6 +15,13 @@
 export const claveNombre = (n) => String(n ?? '').trim().toLowerCase();
 
 /**
+ * Clave para detectar inscripciones repetidas: además ignora tildes y
+ * espacios («Macías» y «Macias» se inscribieron como dos pilotos). Los guiones
+ * cuentan: en un ID de PSN distinguen a dos personas.
+ */
+export const claveInscripcion = (n) => claveNombre(n).normalize('NFD').replace(/[\u0300-\u036f\s]/g, '');
+
+/**
  * Envuelve un mapa { nombre: valor } para que `mapa[nombre]` encuentre la
  * entrada aunque las mayúsculas no coincidan. Las coincidencias exactas
  * mandan; las claves, `Object.keys`, el spread y `in` se comportan igual que
