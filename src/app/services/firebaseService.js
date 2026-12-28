@@ -31,7 +31,7 @@ import { app, auth } from "../api/firebase/firebaseConfig";
 import { declarationDocId } from "../utils/carUsageCalculator";
 import { idDescargo } from "../utils/descargo";
 import { planificarDescarte } from "../utils/pilotIdentityMatcher";
-import { claveInscripcion, claveNombre } from "../utils/nombresPiloto";
+import { buscarInscripcionRepetida, claveNombre } from "../utils/nombresPiloto";
 import { normalizarRedes } from "../utils/casterLinks";
 import { conflictosDeMiembros } from "../utils/teamTagMatcher";
 // Fuente única de límites por plan, compartida con functions/main.py (que
@@ -1814,33 +1814,22 @@ export class FirebaseService {
       }
 
       const isTeamReg = Array.isArray(data.drivers) && data.drivers.length > 0;
+      // Si no se pueden leer las fusiones, se inscribe igual comparando nombres
+      const identidades = await FirebaseService.getPilotIdentities().catch(() => []);
 
       if (isTeamReg) {
         // Duplicado en inscripción de equipo: verificar cada piloto individualmente
-        const existingGt7Ids = new Set(
-          existing.flatMap(r =>
-            Array.isArray(r.drivers)
-              ? r.drivers.map(d => claveInscripcion(d.gt7Id)).filter(Boolean)
-              : [claveInscripcion(r.gt7Id)].filter(Boolean)
-          )
-        );
         for (const driver of data.drivers) {
-          const dId = claveInscripcion(driver.gt7Id);
-          if (dId && existingGt7Ids.has(dId)) {
+          if (buscarInscripcionRepetida(existing, driver, identidades)) {
             throw new Error(`El piloto "${driver.gt7Id}" ya tiene una inscripción en este campeonato`);
           }
         }
       } else {
-        // Duplicado (mismo gt7Id o psnId)
-        const gt7Id = claveInscripcion(data.gt7Id);
-        const psnId = claveInscripcion(data.psnId);
-        const duplicada = existing.find(r =>
-          (gt7Id && claveInscripcion(r.gt7Id) === gt7Id) ||
-          (psnId && claveInscripcion(r.psnId) === psnId)
-        );
+        const duplicada = buscarInscripcionRepetida(existing, data, identidades);
         // Un veterano de la edición anterior ya está inscrito: lo que tiene
-        // que hacer es confirmar su continuidad, no inscribirse de nuevo.
-        if (duplicada?.carryover) throw new Error('Ya estás en esta edición por venir de la anterior: confirma tu continuidad con el botón «🔁 Confirmar mi continuidad».');
+        // que hacer es confirmar su continuidad, no inscribirse de nuevo. Si ya
+        // la confirmó (aprobado), basta con decirle que está inscrito.
+        if (duplicada?.carryover && duplicada.status !== 'approved') throw new Error('Ya estás en esta edición por venir de la anterior: confirma tu continuidad con el botón «🔁 Confirmar mi continuidad».');
         if (duplicada) {
           // El formulario traduce el mensaje y lo adapta al estado: a un
           // piloto rechazado no se le puede decir que ya está inscrito.
@@ -1906,7 +1895,7 @@ export class FirebaseService {
    * A diferencia de submitRegistration, no mira la fecha límite ni el cupo:
    * es la vía para las excepciones (p. ej. abrir una tercera división con la
    * inscripción ya cerrada). Queda aprobada y marcada como alta del admin.
-   * Sí rechaza duplicados por GT7 ID o PSN.
+   * Sí rechaza duplicados por GT7 ID, PSN o nombre fusionado.
    *
    * @param {{gt7Id: string, psnId?: string, category?: string, country?: string, notes?: string}} data
    */
@@ -1921,9 +1910,8 @@ export class FirebaseService {
     const psnId = (data.psnId || '').trim();
     if (!gt7Id) throw new Error('Falta el GT7 ID');
     const existentes = champ.registrations || [];
-    const repetido = existentes.find(r =>
-      [r.gt7Id, r.psnId, r.name].some(v => v && [gt7Id, psnId].some(n => n && claveInscripcion(v) === claveInscripcion(n)))
-    );
+    const identidades = await FirebaseService.getPilotIdentities().catch(() => []);
+    const repetido = buscarInscripcionRepetida(existentes, { gt7Id, psnId }, identidades);
     if (repetido) throw new Error(`Ya existe una inscripción de ${repetido.gt7Id || repetido.psnId} (${repetido.status})`);
 
     const ahora = new Date().toISOString();
