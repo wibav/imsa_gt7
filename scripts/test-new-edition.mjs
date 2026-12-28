@@ -88,15 +88,30 @@ test('continuidad: respuestas y cierre', () => {
     const otra = E.sincronizarContinuidad(con.registrations, {}, { cerrar: true });
     assert.deepEqual(otra.cambios, { confirmados: [], rechazados: [], caducados: [] });
 });
-test('reparto: veteranos por movimiento, nuevos por tiempo en los huecos', () => {
-    const ms = (t) => (t ? Number(t) : Infinity);
-    const divs = [{ id: 'z', maxDrivers: 2 }, { id: 'p', maxDrivers: 3 }];
+const vet = (driverName, divisionIndex, position, movement = 'stay') => ({ driverName, divisionIndex, position, movement });
+const reparto = (f) => f.reduce((a, x) => { (a[x.divId] ??= []).push(x.driverName); return a; }, {});
+const msT = (t) => (t ? Number(t) : Infinity);
+test('reparto: por movimiento, nuevos por tiempo y sin tiempo al final', () => {
     const f = E.repartirNuevaEdicion(
-        [{ driverName: 'Z1', divisionIndex: 0, movement: 'stay' }, { driverName: 'P1', divisionIndex: 1, movement: 'up' }, { driverName: 'Z9', divisionIndex: 0, movement: 'down' }],
-        [{ driverName: 'lento', time: '90' }, { driverName: 'rapido', time: '80' }, { driverName: 'sinTiempo', time: '' }, { driverName: 'extra', time: '95' }],
-        divs, ms);
-    const d = Object.fromEntries(f.map(x => [x.driverName, x.divId]));
-    assert.deepEqual(d, { Z1: 'z', P1: 'z', Z9: 'p', rapido: 'p', lento: 'p', sinTiempo: '', extra: '' });
+        [vet('Z1', 0, 1), vet('P1', 1, 1, 'up'), vet('Z9', 0, 9, 'down')],
+        [{ driverName: 'lento', time: '90' }, { driverName: 'sinTiempo', time: '' }, { driverName: 'rapido', time: '80' }, { driverName: 'extra', time: '95' }],
+        [{ id: 'z', maxDrivers: 2 }, { id: 'p', maxDrivers: 3 }], msT);
+    assert.deepEqual(reparto(f), { z: ['Z1', 'P1'], p: ['Z9', 'rapido', 'lento'], '': ['extra', 'sinTiempo'] });
+});
+test('reparto: el hueco lo cubre el mejor de abajo, no un nuevo ni quien bajaba', () => {
+    const f = E.repartirNuevaEdicion(
+        [vet('Z1', 0, 1), vet('Z8', 0, 8, 'down'), vet('P5', 1, 5), vet('P4', 1, 4)],
+        [{ driverName: 'nuevo', time: '1' }], [{ id: 'z' }, { id: 'p' }], msT);
+    assert.deepEqual(reparto(f), { z: ['Z1', 'P4', 'P5'], p: ['Z8', 'nuevo'] });
+});
+test('reparto: equilibra sin bajar a nadie y sin perder pilotos', () => {
+    const v = [...Array(14)].map((_, i) => vet(`z${i}`, 0, i + 1)).concat([...Array(10)].map((_, i) => vet(`p${i}`, 1, i + 1)), [...Array(6)].map((_, i) => vet(`m${i}`, 2, i + 1)));
+    const nuevos = [...Array(7)].map((_, i) => ({ driverName: `n${i}`, time: '' }));
+    const f = E.repartirNuevaEdicion(v, nuevos, [{ id: 'z' }, { id: 'p' }, { id: 'm' }], msT);
+    const r = reparto(f);
+    assert.deepEqual([r.z.length, r.p.length, r.m.length], [14, 12, 11]);
+    assert.deepEqual(r.p.slice(-2), ['m0', 'm1']);
+    assert.equal(new Set(f.map(x => x.driverName)).size, 37);
 });
 test('reparto: veteranos que superan el cupo se marcan', () => {
     const f = E.repartirNuevaEdicion([{ driverName: 'a', divisionIndex: 0, movement: 'stay' }, { driverName: 'b', divisionIndex: 0, movement: 'stay' }], [], [{ id: 'z', maxDrivers: 1 }]);

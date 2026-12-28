@@ -30,8 +30,10 @@ inscritos haciendo la Pre-Qualy en las mismas condiciones.
    vencer el plazo vuelca las respuestas en las inscripciones (confirmó →
    `approved`; no continúa o sin respuesta → `withdrawn`) y avisa por Telegram.
 5. **Reparto** — admin → Divisiones → «🔁 Repartir nueva edición»: veteranos
-   confirmados a su división según el movimiento; nuevos por tiempo en los
-   huecos; vista previa editable antes de aplicar.
+   confirmados a su división según el movimiento; las salas se equilibran
+   subiendo a los mejores de la de abajo (nadie baja por esto) y los nuevos
+   ocupan lo que quede, por tiempo de Pre-Qualy; vista previa editable antes de
+   aplicar.
 
 ## Datos
 

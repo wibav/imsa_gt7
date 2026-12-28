@@ -340,8 +340,9 @@ export default function DivisionsTab({
     };
 
     // Nueva edición: veteranos confirmados a la división que les toca por su
-    // ascenso/descenso, y los nuevos, por tiempo de Pre-Qualy, a los huecos
-    // empezando por arriba (utils/newEdition.js → repartirNuevaEdicion).
+    // ascenso/descenso, huecos cubiertos con los mejores de la de abajo y los
+    // nuevos, por tiempo de Pre-Qualy, en lo que quede, con las salas
+    // equilibradas (utils/newEdition.js → repartirNuevaEdicion).
     const nombreReg = (r) => r.name || r.psnId || r.gt7Id || '';
     const veteranosSinAplicar = registrations.filter(r => r.carryover && r.status === 'pending').length;
     const handleOpenRepartoEdicion = () => {
@@ -351,9 +352,13 @@ export default function DivisionsTab({
             driverName: nombreReg(r),
             divisionIndex: r.carryover.divisionIndex,
             divisionName: r.carryover.divisionName,
+            position: r.carryover.position,
             movement: r.carryover.movement,
         }));
-        const nuevos = approvedRegs.filter(r => !r.carryover).map(r => ({ driverName: nombreReg(r), time: pqTimes[nombreReg(r)] || '' }));
+        // El tiempo puede estar guardado con el GT7 ID y la sala usar el PSN
+        const tiempoDe = (r) => pqTimes[nombreReg(r)] || pqTimes[r.gt7Id] || pqTimes[r.psnId]
+            || (championship?.preQualy?.results || []).find(x => x.gt7Id && x.gt7Id === r.gt7Id)?.time || '';
+        const nuevos = approvedRegs.filter(r => !r.carryover).map(r => ({ driverName: nombreReg(r), time: tiempoDe(r) }));
         const filas = repartirNuevaEdicion(veteranos, nuevos, sortedDivs, parseTimeToMs);
         setTituloReparto('🔁 Reparto de la nueva edición');
         setPreQualyAssignPreview(filas.map(f => ({
@@ -474,7 +479,7 @@ export default function DivisionsTab({
                 <div className="flex gap-2">
                     {championship?.edition && divisions.length > 0 && (
                         <button onClick={handleOpenRepartoEdicion} disabled={saving}
-                            title="Veteranos a su división según ascenso/descenso; nuevos por tiempo de Pre-Qualy en los huecos"
+                            title="Veteranos a su división según ascenso/descenso, huecos con los mejores de la sala de abajo y nuevos por tiempo de Pre-Qualy; salas equilibradas"
                             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
                             🔁 Repartir nueva edición
                         </button>

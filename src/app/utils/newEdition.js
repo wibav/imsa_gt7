@@ -231,47 +231,72 @@ export function sincronizarContinuidad(registrations = [], continuaciones = {}, 
 // ── Reparto de divisiones de la nueva edición (fase 3) ───────────────────────
 
 /**
- * Reparto de la nueva edición:
+ * Reparto de la nueva edición, con las salas equilibradas:
  * 1. Cada veterano confirmado va a la división que le toca por su movimiento
- *    (ajustado si la nueva edición tiene menos divisiones). Tienen prioridad:
- *    si una división se llena de veteranos, se avisa pero no se echa a nadie.
- * 2. Los nuevos, del más rápido al más lento en la Pre-Qualy, ocupan los
- *    huecos empezando por la división más alta con plazas libres.
- * 3. Quien no cabe, o es nuevo sin tiempo, queda sin asignar.
+ *    (ajustado si la nueva edición tiene menos divisiones). A nadie se le baja
+ *    para equilibrar; si una división pasa del cupo solo con ellos, se avisa.
+ * 2. Cada división aspira a su parte del total de pilotos, sin pasar del cupo.
+ *    Lo que le falte se cubre subiendo a los mejores de la de abajo: primero
+ *    los que se quedaban, luego los que acaban de subir a ella y al final los
+ *    que bajaban, siempre por su puesto en la edición anterior.
+ * 3. Los nuevos ocupan lo que quede, por tiempo de Pre-Qualy y los que no
+ *    tienen tiempo al final. Quien no cabe queda sin asignar (lista de espera).
  *
- * @param {Array} veteranos - [{ driverName, divisionIndex, movement }]
- * @param {Array} nuevos    - [{ driverName, time }] (sin tiempo = sin asignar)
- * @param {Array} divisiones - ordenadas de la más alta a la más baja, con id y maxDrivers
+ * @param {Array} veteranos - [{ driverName, divisionIndex, divisionName, position, movement }]
+ * @param {Array} nuevos    - [{ driverName, time }]
+ * @param {Array} divisiones - ordenadas de la más alta a la más baja, con id, name y maxDrivers
  * @param {Function} tiempoMs - "1:23.456" → ms
  * @returns {Array<{driverName, tipo:'veterano'|'nuevo', divId, detalle, excedeCupo?}>}
  */
 export function repartirNuevaEdicion(veteranos = [], nuevos = [], divisiones = [], tiempoMs = () => Infinity) {
     const cupo = (d) => { const n = Number(d?.maxDrivers); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 15; };
-    const ocupados = divisiones.map(() => 0);
-    const salida = [];
     const flecha = { [MOVIMIENTO.SUBE]: '▲ sube', [MOVIMIENTO.BAJA]: '▼ baja', [MOVIMIENTO.QUEDA]: '= se queda' };
+    const antes = (v) => (v.divisionName ? ` (antes ${v.divisionName})` : '');
+    const n = divisiones.length;
+    if (n === 0) {
+        return [
+            ...veteranos.map(v => ({ driverName: v.driverName, tipo: 'veterano', divId: '', detalle: 'sin divisiones' })),
+            ...nuevos.map(x => ({ driverName: x.driverName, tipo: 'nuevo', divId: '', detalle: 'sin divisiones' })),
+        ];
+    }
 
-    veteranos.forEach(v => {
-        if (divisiones.length === 0) { salida.push({ driverName: v.driverName, tipo: 'veterano', divId: '', detalle: 'sin divisiones' }); return; }
-        const i = divisionDestino(v.divisionIndex ?? 0, v.movement, divisiones.length);
-        ocupados[i] += 1;
-        salida.push({
-            driverName: v.driverName,
-            tipo: 'veterano',
-            divId: divisiones[i].id,
-            detalle: `🔁 ${flecha[v.movement] || ''}${v.divisionName ? ` (antes ${v.divisionName})` : ''}`,
-            excedeCupo: ocupados[i] > cupo(divisiones[i]),
-        });
+    const salas = divisiones.map(() => []);
+    veteranos.forEach(v => salas[divisionDestino(v.divisionIndex ?? 0, v.movement, n)].push({ ...v, detalle: `🔁 ${flecha[v.movement] || ''}${antes(v)}` }));
+
+    // Prioridad para cubrir un hueco de la división de arriba
+    const turno = { [MOVIMIENTO.QUEDA]: 0, [MOVIMIENTO.SUBE]: 1, [MOVIMIENTO.BAJA]: 2 };
+    const porMerito = (a, b) => (turno[a.movement] ?? 0) - (turno[b.movement] ?? 0)
+        || (a.position ?? Infinity) - (b.position ?? Infinity) || 0;
+
+    // Tamaño de cada división, de arriba abajo, repartiendo lo que queda
+    let restantes = veteranos.length + nuevos.length;
+    const tamano = divisiones.map((d, i) => {
+        const objetivo = Math.min(cupo(d), Math.ceil(restantes / (n - i)));
+        for (let abajo = i + 1; abajo < n && salas[i].length < objetivo; abajo++) {
+            [...salas[abajo]].sort(porMerito).slice(0, objetivo - salas[i].length).forEach(v => {
+                salas[abajo].splice(salas[abajo].indexOf(v), 1);
+                salas[i].push({ ...v, detalle: `⬆️ cubre hueco${antes(v)}` });
+            });
+        }
+        const final = Math.max(salas[i].length, objetivo);
+        restantes = Math.max(0, restantes - final);
+        return final;
     });
 
+    const salida = salas.flatMap((sala, i) => sala.map((v, puesto) => ({
+        driverName: v.driverName, tipo: 'veterano', divId: divisiones[i].id, detalle: v.detalle, excedeCupo: puesto >= cupo(divisiones[i]),
+    })));
+
+    const ocupados = salas.map(sala => sala.length);
+    const ms = (x) => (x.time ? tiempoMs(x.time) : Infinity);
     [...nuevos]
-        .sort((a, b) => tiempoMs(a.time) - tiempoMs(b.time))
-        .forEach(n => {
-            if (!n.time) { salida.push({ driverName: n.driverName, tipo: 'nuevo', divId: '', detalle: 'sin tiempo de Pre-Qualy' }); return; }
-            const i = divisiones.findIndex((d, k) => ocupados[k] < cupo(d));
-            if (i === -1) { salida.push({ driverName: n.driverName, tipo: 'nuevo', divId: '', detalle: `⏱ ${n.time} · sin plaza` }); return; }
+        .sort((a, b) => (ms(a) === ms(b) ? 0 : ms(a) - ms(b)))
+        .forEach(x => {
+            const detalle = x.time ? `⏱ ${x.time}` : '🆕 sin tiempo de Pre-Qualy';
+            const i = tamano.findIndex((t, k) => ocupados[k] < t);
+            if (i === -1) { salida.push({ driverName: x.driverName, tipo: 'nuevo', divId: '', detalle: `${detalle} · sin plaza` }); return; }
             ocupados[i] += 1;
-            salida.push({ driverName: n.driverName, tipo: 'nuevo', divId: divisiones[i].id, detalle: `⏱ ${n.time}` });
+            salida.push({ driverName: x.driverName, tipo: 'nuevo', divId: divisiones[i].id, detalle });
         });
 
     return salida;
